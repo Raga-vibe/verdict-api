@@ -202,7 +202,7 @@ export function landingPage({ prices, paymentsMode, network, asset, payTo }) {
 </div>
 </div>
 <aside class="receipt" aria-label="Real paid verdict receipt">
-<div class="receipt-head"><span>Verdict receipt</span><span class="tag">Real paid verdict</span></div>
+<div class="receipt-head"><span>Verdict receipt</span><span class="tag">Demo receipt, Kite version</span></div>
 <div class="stamp" aria-hidden="true">Scam</div>
 <div class="row" style="margin-top:52px"><span class="k">Subject</span><span class="v">nike-super-deals.example</span></div>
 <div class="row"><span class="k">Verdict</span><span class="v"><span class="badge scam">scam</span></span></div>
@@ -211,7 +211,7 @@ export function landingPage({ prices, paymentsMode, network, asset, payTo }) {
 <div class="row"><span class="k">Injection</span><span class="v">not flagged</span></div>
 <div class="row"><span class="k">Paid</span><span class="v">3&cent; pieUSD</span></div>
 <div class="row"><span class="k">Tx</span><span class="v"><a href="https://testnet.kitescan.ai/tx/0x460a644c56a5a8ac2d455c9fb3f335c0762e07a9d41170b0347ae71385eb3c19" target="_blank" rel="noreferrer">0x460a644c&hellip;eb3c19</a></span></div>
-<p class="receipt-foot">Demo: a shopping agent about to buy sneakers asked Verdict first. This is the real paid answer. See it on the <a href="/dashboard">dashboard</a>.</p>
+<p class="receipt-foot">Demo: a shopping agent about to buy sneakers asked Verdict first. This receipt is from the Kite version, paid Nov 12, 2026 in pieUSD on Kite testnet. No Celo paid call yet. See live Celo receipts on the <a href="/dashboard">dashboard</a>.</p>
 </aside>
 </div>
 </div>
@@ -228,7 +228,7 @@ export function landingPage({ prices, paymentsMode, network, asset, payTo }) {
 <div class="kv" id="terms"><div class="row"><div class="k">Terms</div><div class="v">Loading...</div></div></div>
 <details><summary>View the full terms as JSON</summary><pre id="terms-json">Loading...</pre></details>
 <p class="sub" style="margin-top:20px">Then pay it for real:</p>
-<pre id="curl-example">curl -X POST https://verdict-api-t50q.onrender.com/v1/verdict/link -H "Content-Type: application/json" -d '{"url": "https://example.com"}'
+<pre id="curl-example">curl -X POST https://verdict-api-celo.vercel.app/v1/verdict/link -H "Content-Type: application/json" -d '{"url": "https://example.com"}'
 # First reply: 402 with the terms above. Pay, resend with PAYMENT-SIGNATURE, get the verdict.</pre>
 </section>
 
@@ -271,6 +271,7 @@ export function landingPage({ prices, paymentsMode, network, asset, payTo }) {
 
 <section id="serv">
 <h2>Where SERV Reasoning runs</h2>
+<p class="sub">The three demo verdicts below are from the Kite version, Nov 12, 2026. No Celo paid call yet.</p>
 <p class="sub">One demo run, three pages, three verdicts.</p>
 <p class="sub">SERV Reasoning reads the fetched evidence with Prompt Guard and Shadow Agent on, returns a verdict with quoted reasons, and our code verifies every quote against the evidence before answering.</p>
 <div class="grid">
@@ -351,7 +352,7 @@ function load(kind) {
   // tab they are looking at now.
   var myToken = ++loadToken;
   btns.forEach(function (b) { b.classList.toggle("active", b.getAttribute("data-kind") === kind); });
-  curlPre.textContent = 'curl -X POST https://verdict-api-t50q.onrender.com/v1/verdict/' + kind + ' -H "Content-Type: application/json" -d \\'' + JSON.stringify(curlBodies[kind]) + "'\\n# First reply: 402 with the terms above. Pay, resend with PAYMENT-SIGNATURE, get the verdict.";
+  curlPre.textContent = 'curl -X POST https://verdict-api-celo.vercel.app/v1/verdict/' + kind + ' -H "Content-Type: application/json" -d \\'' + JSON.stringify(curlBodies[kind]) + "'\\n# First reply: 402 with the terms above. Pay, resend with PAYMENT-SIGNATURE, get the verdict.";
   box.replaceChildren(row("Terms", "Loading..."));
   full.textContent = "Loading...";
   fetch("/v1/verdict/" + kind + "/terms").then(function (r) { return r.json(); }).then(function (j) {
@@ -827,7 +828,7 @@ export function dashboardPage() {
 <button class="chip" type="button" data-filter="unclear" aria-pressed="false">Unclear</button>
 </div>
 <div id="recent-wrap"><div class="empty"><h3>Loading...</h3></div></div>
-<p class="sub" style="margin-top:16px">Receipts live on the server and reset when Render redeploys or restarts the free instance. That is a property of free hosting, not of the verdicts: every paid call still settles on chain, and its transaction link stays valid.</p>
+<p class="sub" style="margin-top:16px">Receipts live on the server and reset when the Vercel deployment restarts. That is a property of serverless hosting, not of the verdicts: every paid call still settles on chain, and its transaction link stays valid.</p>
 </section>
 </main>
 <footer><div class="wrap">Verdict API &middot; <a href="/">Back to the API</a> &middot; <a href="https://github.com/Raga-vibe/verdict-api" target="_blank" rel="noreferrer">Source on GitHub</a></div></footer>
