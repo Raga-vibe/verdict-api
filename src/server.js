@@ -297,4 +297,10 @@ app.use((err, req, res, next) => {
   return apiError(res, err?.status || 500, "INTERNAL_ERROR", "Internal server error", { detail: String(err?.message || err) });
 });
 
-app.listen(config.port, () => console.log(`Verdict API v${API_VERSION} on :${config.port} (payments ${config.payments.mode})`));
+export default app;
+
+// On Vercel (VERCEL=1) the serverless function in api/index.js serves the
+// app, so do not start a listener here. Everywhere else, start as before.
+if (!process.env.VERCEL) {
+  app.listen(config.port, () => console.log(`Verdict API v${API_VERSION} on :${config.port} (payments ${config.payments.mode})`));
+}
