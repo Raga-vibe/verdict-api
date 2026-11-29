@@ -119,6 +119,7 @@ npm run eval
 |---|---|---|
 | Watch and verdict on Celo Sepolia, USDC | Live in code | `src/payment.js`, demo buyer |
 | Self Agent ID gate | Live in code, off by default | `src/self.js`, `SELF_VERIFY=off` |
+| Self Agent ID registration | Live | Agent ID 240 on Celo mainnet, agent address 0x23c351795Ad73F1b7A4C2fD2B7aC5FAa528653f5, registered Nov 29, 2026. Testnet agent ID 106 on Celo Sepolia. |
 | cNGN payments on mainnet | Live in code, not yet paid live | `src/payment.js`, Permit2 option |
 | Textile FX sweep, cNGN to USDT | Live in code, dry-run by default | `scripts/textile-sweep.js` |
 | Quote verification in code | Live | `src/verdict.js`, tests |
@@ -131,6 +132,7 @@ npm run eval
 
 - No live Celo deployment yet. The Celo flow is tested locally on Sepolia.
 - ERC-8004 registration is done. Agent ID 10163 on Celo mainnet, registered Nov 27, 2026. Identity Registry 0x8004A169FB4a3325136EB29fA0ceB6D2e539a432. Registry tx link to be added.
+- Self Agent ID registration is done on mainnet. Agent ID 240, agent address 0x23c351795Ad73F1b7A4C2fD2B7aC5FAa528653f5, registered Nov 29, 2026, linked mode with a real ID. Registry 0xaC3DF9ABf80d0F5c020C06B04Cced27763355944.
 - cNGN is mainnet only. There is no Sepolia cNGN in the x402 token table, so Sepolia offers USDC only.
 - Prices in cNGN are a fixed assumption, 30 / 45 / 75 cNGN for 2c / 3c / 5c at about 1500 NGN per USD. Re-check the rate before mainnet.
 - Textile FX testnets are BSC testnet and Base Sepolia only. There is no Textile settlement contract on Celo Sepolia.
