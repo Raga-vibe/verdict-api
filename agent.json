@@ -1,7 +1,12 @@
 {
   "description": "A paid second opinion for AI agents on Celo. Before an agent buys, signs up, or trades, it asks Verdict API is this safe, pays a few cents over x402 on Celo, and gets a clear verdict with quoted evidence. Built for Loops House Agents Open for Business, Track 3 Self Agent ID and Track 1 Stablecoin Corridors with cNGN.",
   "name": "Verdict API",
-  "registrations": [],
+  "registrations": [
+    {
+      "agentRegistry": "eip155:42220:0x8004A169FB4a3325136EB29fA0ceB6D2e539a432",
+      "agentId": 10163
+    }
+  ],
   "services": [
     {
       "endpoint": "https://github.com/Raga-vibe/verdict-api/tree/celo",
