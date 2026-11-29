@@ -9,6 +9,7 @@
     "dev": "node --watch src/server.js",
     "demo": "node demo/buyer.js",
     "demo:celo": "node demo/celo-buyer.js",
+    "test": "node --test tests/test.js",
     "textile:sweep": "node scripts/textile-sweep.js",
     "fixtures": "node tests/serve.js",
     "eval": "node tests/eval.js"
