@@ -29,11 +29,33 @@ function checkQuotes(result, evidence) {
   const ev = norm(evidence);
   const kept = [];
   const dropped = [];
-  for (const r of result.reasons || []) {
+  // SERV sometimes returns reasons as an object or a string instead of an
+  // array; iterating that throws (a string yields its characters, an object
+  // is not iterable at all). Anything but an array is no usable evidence.
+  const reasons = Array.isArray(result?.reasons) ? result.reasons : [];
+  for (const r of reasons) {
     if (r?.quote && ev.includes(norm(r.quote))) kept.push(r);
     else dropped.push(r);
   }
   return { kept, dropped };
+}
+
+// A SERV answer is only usable if its verdict is one this kind allows and
+// its confidence is a real number. Anything else is unparseable output.
+function usable(result, kind) {
+  if (!result || typeof result !== "object") return false;
+  if (!ALLOWED[kind].includes(result.verdict)) return false;
+  const c = Number(result.confidence);
+  return Number.isFinite(c) && c >= 0 && c <= 1;
+}
+
+// Confidence is a number in [0, 1]. A missing or non-numeric confidence is
+// 0.5 (unknown); 0 is a real answer, not a missing one, and values outside
+// the range are clamped instead of passed through to the response.
+function normConfidence(value) {
+  const c = Number(value);
+  if (!Number.isFinite(c)) return 0.5;
+  return Math.min(1, Math.max(0, c));
 }
 
 export async function runVerdict(kind, evidence, { rawHtml = "", stages = [] } = {}) {
@@ -54,15 +76,18 @@ export async function runVerdict(kind, evidence, { rawHtml = "", stages = [] } =
   let result = parse(first.text);
   let model = first.model;
 
-  // Hard case: retry with the hard SERV model if unparseable or low
+  // Hard case: retry with the hard SERV model if the first answer is
+  // unparseable, has an unusable verdict or confidence, or is low
   // confidence. The retry must never fail the whole call: if the hard
-  // model name is wrong or the call errors, keep the first result.
-  if (!result || (typeof result.confidence === "number" && result.confidence < 0.6)) {
+  // model name is wrong or the call errors, keep the first result. It
+  // must also never make the answer worse: a retry that parses but is
+  // less confident than a usable first answer is dropped.
+  if (!usable(result, kind) || normConfidence(result.confidence) < 0.6) {
     trace.push("serv_retry");
     try {
       const second = await askServ({ system, user, hard: true });
       const r2 = parse(second.text);
-      if (r2) {
+      if (r2 && usable(r2, kind) && (!usable(result, kind) || normConfidence(r2.confidence) >= normConfidence(result.confidence))) {
         result = r2;
         model = second.model;
       }
@@ -75,7 +100,7 @@ export async function runVerdict(kind, evidence, { rawHtml = "", stages = [] } =
   trace.push("checking_quotes");
   const { kept, dropped } = checkQuotes(result, evidence);
   let verdict = ALLOWED[kind].includes(result.verdict) ? result.verdict : "unclear";
-  let confidence = Number(result.confidence) || 0.5;
+  let confidence = normConfidence(result.confidence);
   let reasons = kept;
 
   if (injection.found) {
@@ -89,11 +114,15 @@ export async function runVerdict(kind, evidence, { rawHtml = "", stages = [] } =
     }
   }
 
-  // No verified evidence = no confident verdict
-  if (reasons.length === 0 && verdict !== "unclear") {
-    trace.push("no_evidence_override");
-    verdict = "unclear";
+  // No verified evidence = no confident verdict. This caps confidence
+  // even when the verdict is already "unclear": a confident "unclear"
+  // with zero verified reasons overstates what was checked.
+  if (reasons.length === 0) {
     confidence = Math.min(confidence, 0.3);
+    if (verdict !== "unclear") {
+      trace.push("no_evidence_override");
+      verdict = "unclear";
+    }
   }
 
   // Guard: a misspelled stage name is a programming error, not a verdict.
@@ -102,9 +131,9 @@ export async function runVerdict(kind, evidence, { rawHtml = "", stages = [] } =
   return {
     verdict,
     confidence,
-    summary: result.summary || "",
+    summary: typeof result.summary === "string" ? result.summary : "",
     reasons,
-    injection_detected: injection.found || Boolean(result.injection_detected),
+    injection_detected: injection.found || result.injection_detected === true || result.injection_detected === "true",
     checks: { quotes_verified: reasons.length, quotes_dropped: dropped.length, stages: trace },
     model,
   };

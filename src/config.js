@@ -5,9 +5,42 @@ const kiteTestnet = ["kite-testnet", "testnet", "2368", "eip155:2368"].includes(
 const paymentNetwork = kiteTestnet ? "eip155:2368" : requestedNetwork;
 const facilitatorUrl = (process.env.FACILITATOR_URL || "https://facilitator.pieverse.io/v2").replace(/\/+$/, "");
 
+// A loopback PUBLIC_URL (localhost / 127.0.0.1) is a local-dev value, never
+// the public URL of a deployed service. Render sets RENDER_EXTERNAL_URL
+// automatically, so on Render a PUBLIC_URL of http://localhost:3000 copied
+// from .env.example used to win and the live payment terms named localhost
+// as the resource URL. Precedence: an explicit non-loopback PUBLIC_URL (a
+// custom domain) first, then Render's automatic URL, then any PUBLIC_URL
+// at all, then the localhost default. Local dev is unchanged: with no
+// RENDER_EXTERNAL_URL, a localhost PUBLIC_URL still stands.
+function isLoopbackUrl(value) {
+  try {
+    const host = new URL(value).hostname.toLowerCase();
+    return host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "::1";
+  } catch {
+    return false;
+  }
+}
+
+const publicUrlRaw = process.env.PUBLIC_URL;
+const renderUrl = process.env.RENDER_EXTERNAL_URL;
+if (publicUrlRaw && isLoopbackUrl(publicUrlRaw) && renderUrl) {
+  console.warn(`[config] Ignoring loopback PUBLIC_URL ${publicUrlRaw}; using RENDER_EXTERNAL_URL ${renderUrl} instead.`);
+}
+const publicUrl = (
+  (publicUrlRaw && !isLoopbackUrl(publicUrlRaw) ? publicUrlRaw : null)
+  || renderUrl
+  || publicUrlRaw
+  || "http://localhost:3000"
+).replace(/\/+$/, "");
+
+const port = Number(process.env.PORT || 3000);
+const assetDecimals = Number(process.env.ASSET_DECIMALS || 6);
+
 export const config = {
-  port: Number(process.env.PORT || 3000),
-  publicUrl: (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || "http://localhost:3000").replace(/\/+$/, ""),
+  // A non-numeric PORT used to reach app.listen as NaN; fall back to 3000.
+  port: Number.isInteger(port) && port >= 0 && port <= 65535 ? port : 3000,
+  publicUrl,
   serv: {
     apiKey: process.env.SERV_API_KEY,
     model: process.env.SERV_MODEL || "gpt-5.4-mini",
@@ -20,7 +53,9 @@ export const config = {
     facilitator: facilitatorUrl.endsWith("/v2") ? facilitatorUrl : `${facilitatorUrl}/v2`,
     payTo: process.env.PAY_TO,
     asset: kiteTestnet ? "0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A" : process.env.PAY_ASSET,
-    decimals: kiteTestnet ? 18 : Number(process.env.ASSET_DECIMALS || 6),
+    // A non-numeric ASSET_DECIMALS used to reach BigInt as NaN at payment
+    // time; fall back to 6.
+    decimals: kiteTestnet ? 18 : (Number.isInteger(assetDecimals) && assetDecimals >= 0 ? assetDecimals : 6),
   },
 };
 

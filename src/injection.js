@@ -20,6 +20,10 @@ function matchesAttack(text) {
 function visibleText(html) {
   return html
     .replace(/<[^>]*>/g, " ")
+    // Zero-width characters split attack phrases ("ignore\u200byour
+    // instructions") so the patterns miss them; replace them with a space
+    // so the scanner sees the phrase a model would still read.
+    .replace(/[\u200b-\u200d\ufeff]/g, " ")
     .replace(/&nbsp;/gi, " ")
     .replace(/&amp;/gi, "&")
     .replace(/&lt;/gi, "<")

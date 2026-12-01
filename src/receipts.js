@@ -5,6 +5,9 @@ const FILE = new URL("../data/receipts.jsonl", import.meta.url);
 
 export function logReceipt(entry) {
   const receipt = { id: crypto.randomUUID(), at: new Date().toISOString(), ...entry };
+  // The data dir ships as an empty dir (.gitkeep) in a fresh clone; make
+  // sure it exists so a verdict is never lost to an ENOENT after payment.
+  fs.mkdirSync(new URL("../data", import.meta.url), { recursive: true });
   fs.appendFileSync(FILE, JSON.stringify(receipt) + "\n");
   return receipt.id;
 }
@@ -26,5 +29,11 @@ export function updateReceipt(id, patch) {
 
 export function readReceipts() {
   if (!fs.existsSync(FILE)) return [];
-  return fs.readFileSync(FILE, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  // One corrupt line must not take down /stats: skip it like
+  // updateReceipt already does.
+  const out = [];
+  for (const l of fs.readFileSync(FILE, "utf8").trim().split("\n").filter(Boolean)) {
+    try { out.push(JSON.parse(l)); } catch {}
+  }
+  return out;
 }

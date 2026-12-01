@@ -5,7 +5,11 @@ import { config } from "./config.js";
 let client;
 function getClient() {
   if (!config.serv.apiKey) throw new Error("SERV_API_KEY is missing. Add it to .env");
-  client ??= new OpenAI({ baseURL: "https://inference-api.openserv.ai/v1", apiKey: config.serv.apiKey });
+  // Bound every SERV call: the OpenAI client's default timeout is 10
+  // minutes, which would leave a paid caller hanging that long on a
+  // stalled reasoning call. 60s is enough for a normal verdict pass and
+  // fails loudly instead of hanging the request.
+  client ??= new OpenAI({ baseURL: "https://inference-api.openserv.ai/v1", apiKey: config.serv.apiKey, timeout: 60000 });
   return client;
 }
 
@@ -53,6 +57,7 @@ export async function askServ({ system, user, hard = false }) {
     max_completion_tokens: 1500,
   });
   const text = res.choices?.[0]?.message?.content ?? "";
-  if (config.debug) console.log(`[DEBUG] Raw SERV response (${hard ? config.serv.hardModel : config.serv.model}):\n${text}`);
-  return { text, model: res.model, usage: res.usage };
+  const model = hard ? config.serv.hardModel : config.serv.model;
+  if (config.debug) console.log(`[DEBUG] Raw SERV response (${model}):\n${text}`);
+  return { text, model: res.model ?? model, usage: res.usage };
 }

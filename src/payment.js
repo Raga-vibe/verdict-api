@@ -6,6 +6,62 @@ import { ExactEvmScheme } from "@x402/evm/exact/server";
 import { config, PRICES } from "./config.js";
 import { paymentRequiredBody, paymentFailedBody } from "./states.js";
 
+// Fail loud, not silent, when the live setup looks wrong. The live site
+// once advertised http://localhost:3000 in its payment terms because
+// neither PUBLIC_URL nor RENDER_EXTERNAL_URL reached the process, while
+// payments were on: agents were told to pay for a resource at localhost.
+// A warning in the boot log is the cheapest tripwire for that class of
+// misconfiguration, and for the worse one: PAYMENTS_MODE=off on a
+// deployed server, where every verdict would be free and SERV billed to
+// the project.
+if (config.payments.mode !== "off" && String(config.publicUrl || "").startsWith("http://localhost")) {
+  console.warn("[payments] WARNING: payments are on but the public URL is " + config.publicUrl + ". Payment terms will advertise localhost, so agents cannot tell where to pay. Set PUBLIC_URL to the live URL.");
+}
+if (config.payments.mode !== "off" && !config.payments.payTo) {
+  console.warn("[payments] WARNING: payments are on but PAY_TO is not set. Every payment will fail verification.");
+}
+if (config.payments.mode === "off" && (process.env.NODE_ENV === "production" || process.env.RENDER_EXTERNAL_URL || process.env.PUBLIC_URL)) {
+  console.warn("[payments] WARNING: PAYMENTS_MODE=off on what looks like a deployed server. Verdicts are free and SERV is billed to the project. Set PAYMENTS_MODE=on.");
+}
+
+// Abuse guard: one caller must not be able to hammer SERV at the
+// project's expense, paid or not. In-memory per-IP bucket, 30 verdict
+// calls a minute. Generous on purpose: the eval makes 6 calls and the
+// demo 3, all from one IP. Behind Render, the last X-Forwarded-For entry
+// is the client Render saw (Render appends it); the first entry is
+// client-controlled and can be spoofed to dodge the limit, so it is
+// never the key.
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX = 30;
+const rateLimitBuckets = new Map();
+function clientIp(req) {
+  const forwarded = req.headers["x-forwarded-for"];
+  if (typeof forwarded === "string" && forwarded.trim()) {
+    const parts = forwarded.split(",").map((p) => p.trim()).filter(Boolean);
+    if (parts.length) return parts[parts.length - 1];
+  }
+  return req.socket?.remoteAddress || "unknown";
+}
+function rateLimitExceeded(req, res) {
+  const ip = clientIp(req);
+  const now = Date.now();
+  let bucket = rateLimitBuckets.get(ip);
+  if (!bucket || now >= bucket.resetAt) {
+    bucket = { count: 0, resetAt: now + RATE_LIMIT_WINDOW_MS };
+    rateLimitBuckets.set(ip, bucket);
+    if (rateLimitBuckets.size > 5000) {
+      for (const [key, value] of rateLimitBuckets) if (now >= value.resetAt) rateLimitBuckets.delete(key);
+    }
+  }
+  bucket.count += 1;
+  if (bucket.count > RATE_LIMIT_MAX) {
+    res.setHeader("Retry-After", String(Math.max(1, Math.ceil((bucket.resetAt - now) / 1000))));
+    res.status(429).json({ error: "Too many verdict requests from this address. Slow down and try again in a moment.", code: "RATE_LIMITED" });
+    return true;
+  }
+  return false;
+}
+
 const OUTPUT_SCHEMA = {
   properties: {
     verdict: { type: "string", description: "safe | risky | scam | true | false | unclear" },
@@ -74,7 +130,12 @@ const paymentContext = new AsyncLocalStorage();
 const loggedFacilitator = {
   getSupported: (...args) => baseFacilitator.getSupported(...args),
   async verify(payload, requirements) {
-    if (config.debug) console.log("[DEBUG] Decoded PAYMENT-SIGNATURE payload:", JSON.stringify(payload, null, 2));
+    // Never log the raw signature: a signed payment authorization is
+    // single-use, but a DEBUG log is still the wrong place for it.
+    if (config.debug) {
+      const redacted = { ...payload, payload: { ...payload?.payload, signature: "[redacted]" } };
+      console.log("[DEBUG] Decoded PAYMENT-SIGNATURE payload:", JSON.stringify(redacted, null, 2));
+    }
     try {
       const response = await baseFacilitator.verify(payload, requirements);
       const store = paymentContext.getStore();
@@ -104,6 +165,7 @@ const resourceServer = new x402ResourceServer(loggedFacilitator)
 export function requirePayment(kind, base = "") {
   if (config.payments.mode === "off") {
     return (req, res, next) => {
+      if (rateLimitExceeded(req, res)) return;
       req.payment = { mode: "off", amountCents: PRICES[kind] };
       next();
     };
@@ -118,6 +180,7 @@ export function requirePayment(kind, base = "") {
   }, resourceServer);
 
   return (req, res, next) => {
+    if (rateLimitExceeded(req, res)) return;
     // No payment attached yet: answer the 402 ourselves instead of the
     // library's empty {} body, so a human testing with curl sees what to
     // do next. The body is the same x402 terms object the

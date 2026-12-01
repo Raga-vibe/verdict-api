@@ -5,6 +5,8 @@
 //   1. Scam page  -> verdict "scam", the agent refuses to buy.
 //   2. Honest page -> verdict "safe", the agent proceeds (demo only,
 //      no real purchase is made).
+//   3. Injected page -> verdict "risky" with hidden instruction-like text
+//      flagged, the agent refuses to follow the hidden instructions.
 //
 // Run it locally (recommended for a screen recording):
 //   npm run dev          # terminal 1, PAYMENTS_MODE=off for a free run
@@ -90,7 +92,10 @@ async function checkPage(pageUrl, label) {
     // before any payment, so this is not a verdict failure and not a
     // refusal to buy. Say so plainly and stop.
     const code = probeResponse.data?.code || "SERVICE_UNAVAILABLE";
-    throw new Error(`Verdict service unavailable (${code}): ${probeResponse.data?.error || "the reasoning service is not configured"}. No payment was taken.`);
+    // The server's error already ends with "No payment was taken.", so
+    // use it as-is instead of appending anything to it.
+    const detail = probeResponse.data?.error || "the reasoning service is not configured. No payment was taken.";
+    throw new Error(`Verdict service unavailable (${code}): ${detail}`);
   }
 
   if (probe.status !== 402) {

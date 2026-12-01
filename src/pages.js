@@ -75,7 +75,7 @@ details summary{cursor:pointer;color:var(--muted);font-size:14px}
 details summary:hover{color:#fff}
 details pre{margin-top:10px;max-height:320px;overflow-y:auto}
 .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-.tabs button{background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 14px;font-size:14px;cursor:pointer}
+.tabs button{background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:10px 14px;min-height:44px;font-size:14px;cursor:pointer}
 .tabs button.active{border-color:var(--accent);color:var(--accent)}
 footer{border-top:1px solid var(--line);padding:28px 0;color:var(--muted);font-size:13px}
 .badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;text-transform:capitalize}
@@ -87,24 +87,14 @@ footer{border-top:1px solid var(--line);padding:28px 0;color:var(--muted);font-s
 .wall-conf{font-size:13px;color:var(--muted);font-weight:700}
 .wall-sub{font-family:var(--font-mono);font-size:13px;color:var(--accent);margin-bottom:8px}
 .wall-meta{font-size:13px;color:var(--muted);margin-top:12px}
-.statgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin:20px 0}
-.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
-.stat .label{font-size:13px;color:var(--muted)}
-.stat .value{font-size:30px;font-weight:800;color:#fff;margin-top:4px}
-.stat .note{font-size:13px;color:var(--muted)}
 .bar-row{display:flex;align-items:center;gap:10px;font-size:13px;margin:6px 0}
 .bar-row .name{width:90px;color:var(--muted);text-transform:capitalize}
 .bar-row .bar{flex:1;height:8px;background:#1e293b;border-radius:4px;overflow:hidden}
 .bar-row .bar i{display:block;height:100%;background:var(--accent)}
 .bar-row .count{width:32px;text-align:right;color:#fff;font-weight:700}
-table{width:100%;border-collapse:collapse;font-size:14px}
-th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
-th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
 .empty{background:var(--panel);border:1px dashed var(--line);border-radius:12px;padding:28px;text-align:center;color:var(--muted)}
 .empty code{color:var(--accent)}
-.live{font-size:13px;color:var(--muted)}
-.live b{color:var(--green)}
-@media(max-width:640px){.hero h1{font-size:32px}.hero{padding:40px 0 24px}.wrap{padding:0 16px}nav{gap:12px;font-size:13px}.kpi .value{font-size:28px}}
+@media(max-width:640px){.hero h1{font-size:32px}.hero{padding:40px 0 24px}.wrap{padding:0 16px}nav{gap:12px;font-size:13px}.kpi .value{font-size:28px}header.top .wrap{flex-wrap:wrap;height:auto;min-height:58px;padding-top:10px;padding-bottom:10px;row-gap:6px}header.top nav{margin-left:0}}
 .dash-head{padding:36px 0 8px}
 .dash-head h1{font-size:34px}
 .refresh-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px;font-size:13px;color:var(--muted)}
@@ -221,9 +211,9 @@ export function landingPage({ prices, paymentsMode, network, asset, payTo }) {
 <p class="sub">New here? Pick Link, see the 3 cent terms, then connect a wallet and pay to get a live verdict.</p>
 <p class="sub">Pick an endpoint to see exactly what an agent is asked to pay, before any payment happens.</p>
 <div class="tabs">
-<button data-kind="claim">Claim &middot; ${prices.claim}&cent;</button>
-<button data-kind="link" class="active">Link &middot; ${prices.link}&cent;</button>
-<button data-kind="token">Token &middot; ${prices.token}&cent;</button>
+<button data-kind="claim" aria-pressed="false">Claim &middot; ${prices.claim}&cent;</button>
+<button data-kind="link" class="active" aria-pressed="true">Link &middot; ${prices.link}&cent;</button>
+<button data-kind="token" aria-pressed="false">Token &middot; ${prices.token}&cent;</button>
 </div>
 <div class="kv" id="terms"><div class="row"><div class="k">Terms</div><div class="v">Loading...</div></div></div>
 <details><summary>View the full terms as JSON</summary><pre id="terms-json">Loading...</pre></details>
@@ -253,7 +243,7 @@ export function landingPage({ prices, paymentsMode, network, asset, payTo }) {
 <div class="wt-row"><button type="button" class="btn primary" id="wt-check" disabled>Check this link &middot; 3&cent;</button></div>
 <p class="wt-note">You sign one payment of 3&cent; in your wallet. Nothing is charged until you approve the signature in your wallet. Testnet only, so the pieUSD is free testnet money.</p>
 </div>
-<div id="wt-error" class="wt-error" hidden></div>
+<div id="wt-error" class="wt-error" role="alert" hidden></div>
 <div id="wt-result" class="wt-result"></div>
 </div>
 <p class="sub" style="margin-top:14px">Need testnet pieUSD? Get free KITE at the <a href="https://faucet.gokite.ai" target="_blank" rel="noreferrer">Kite testnet faucet</a>, and testnet pieUSD from the Kite Passport sandbox (<code>kpass sandbox on</code>, then <code>kpass faucet drop</code>). No wallet yet? Install <a href="https://metamask.io/download/" target="_blank" rel="noreferrer">MetaMask</a>, or open this page inside your wallet app&rsquo;s browser.</p>
@@ -346,15 +336,33 @@ function row(k, v, sub) {
   return r;
 }
 var loadToken = 0;
+// One cached fetch per kind, shared with the wallet widget below through
+// window.__verdictFetchTerms: the landing page used to ask for the link
+// terms twice on every load (once here, once in the widget). A failed
+// fetch drops out of the cache so the next tab tap retries it.
+var termsCache = {};
+function fetchTerms(kind) {
+  if (!termsCache[kind]) {
+    termsCache[kind] = fetch("/v1/verdict/" + kind + "/terms").then(function (r) {
+      if (!r.ok) throw new Error("terms HTTP " + r.status);
+      return r.json();
+    }).catch(function (e) { delete termsCache[kind]; throw e; });
+  }
+  return termsCache[kind];
+}
+window.__verdictFetchTerms = fetchTerms;
 function load(kind) {
   // A slow reply for a tab the visitor already left must not overwrite the
   // tab they are looking at now.
   var myToken = ++loadToken;
-  btns.forEach(function (b) { b.classList.toggle("active", b.getAttribute("data-kind") === kind); });
-  curlPre.textContent = 'curl -X POST https://verdict-api-t50q.onrender.com/v1/verdict/' + kind + ' -H "Content-Type: application/json" -d \\'' + JSON.stringify(curlBodies[kind]) + "'\\n# First reply: 402 with the terms above. Pay, resend with PAYMENT-SIGNATURE, get the verdict.";
+  btns.forEach(function (b) { b.classList.toggle("active", b.getAttribute("data-kind") === kind); b.setAttribute("aria-pressed", String(b.getAttribute("data-kind") === kind)); });
+  // The curl example points at this deployment, not a hardcoded host, so
+  // it stays right wherever the page is served from.
+  var origin = (typeof window !== "undefined" && window.location && window.location.origin) || "https://verdict-api-t50q.onrender.com";
+  curlPre.textContent = 'curl -X POST ' + origin + '/v1/verdict/' + kind + ' -H "Content-Type: application/json" -d \\'' + JSON.stringify(curlBodies[kind]) + "'\\n# First reply: 402 with the terms above. Pay, resend with PAYMENT-SIGNATURE, get the verdict.";
   box.replaceChildren(row("Terms", "Loading..."));
   full.textContent = "Loading...";
-  fetch("/v1/verdict/" + kind + "/terms").then(function (r) { return r.json(); }).then(function (j) {
+  fetchTerms(kind).then(function (j) {
     if (myToken !== loadToken) return;
     var a = (j.accepts && j.accepts[0]) || {};
     var cents = a.amount ? (Number(a.amount) / 1e16).toFixed(0) : "?";
@@ -779,7 +787,12 @@ load("link");
     return;
   }
   setWtState("terms_loading");
-  fetch("/v1/verdict/link/terms").then(function (r) { return r.json(); }).then(function (j) {
+  // Reuse the try-it tabs' cached terms fetch above instead of asking for
+  // the same link terms a second time on every page load.
+  var termsPromise = (typeof window !== "undefined" && window.__verdictFetchTerms)
+    ? window.__verdictFetchTerms("link")
+    : fetch("/v1/verdict/link/terms").then(function (r) { if (!r.ok) throw new Error("terms HTTP " + r.status); return r.json(); });
+  termsPromise.then(function (j) {
     terms = j;
     if (!requirement()) throw new Error("no terms");
     setWtState("wallet_found", { cents: centsOf(requirement().amount) });
@@ -943,7 +956,7 @@ function renderRecent() {
     conf.appendChild(bar);
     li.appendChild(conf);
     var meta = el("div", null, "vmeta");
-    meta.appendChild(el("span", new Date(x.at).toLocaleString()));
+    meta.appendChild(el("span", x.at ? new Date(x.at).toLocaleString() : "Date unknown"));
     meta.appendChild(el("span", x.kind + " check"));
     meta.appendChild(el("span", x.payment_mode === "x402" ? x.paid_cents + "c paid" : "free, no payment"));
     if (x.model) meta.appendChild(el("span", "Model " + x.model));
@@ -962,7 +975,7 @@ function renderRecent() {
 function refresh() {
   if (inFlight) return;
   inFlight = true;
-  fetch("/stats").then(function (r) { return r.json(); }).then(function (s) {
+  fetch("/stats").then(function (r) { if (!r.ok) throw new Error("stats HTTP " + r.status); return r.json(); }).then(function (s) {
     inFlight = false;
     lastGoodAt = new Date();
     var paid = s.paid_calls || 0;
@@ -1001,19 +1014,29 @@ document.querySelectorAll(".chip").forEach(function (b) {
   });
 });
 var pauseBtn = document.getElementById("pause-btn");
+// Poll every 5 seconds, and not at all while the tab is hidden: a
+// dashboard left open in a background tab used to hit /stats every 3
+// seconds forever. Pausing by hand still wins over visibility.
+var POLL_MS = 5000;
+function startPolling() { if (!timer) timer = setInterval(refresh, POLL_MS); }
+function stopPolling() { if (timer) { clearInterval(timer); timer = null; } }
+document.addEventListener("visibilitychange", function () {
+  if (document.hidden) { stopPolling(); return; }
+  if (!paused) { refresh(); startPolling(); }
+});
 pauseBtn.addEventListener("click", function () {
   paused = !paused;
   pauseBtn.setAttribute("aria-pressed", String(paused));
   pauseBtn.textContent = paused ? "Resume updates" : "Pause updates";
   if (paused) {
-    clearInterval(timer); timer = null;
+    stopPolling();
     setDashState("paused", { time: (lastGoodAt || new Date()).toLocaleTimeString() });
   }
-  else { refresh(); timer = setInterval(refresh, 3000); }
+  else { refresh(); startPolling(); }
 });
 setDashState("loading", {});
 refresh();
-timer = setInterval(refresh, 3000);
+startPolling();
 </script>`;
   return shell({ title: "Verdict API dashboard - live earnings", body });
 }

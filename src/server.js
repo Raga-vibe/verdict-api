@@ -33,6 +33,9 @@ app.get("/", (req, res) => {
     dashboard: "/dashboard",
   };
   if ((req.headers.accept || "").includes("text/html")) {
+    // Landing page is global config only (prices, payee, network), so a
+    // short shared-cache lifetime is safe; the JSON info below is uncached.
+    res.set("Cache-Control", "public, max-age=60");
     return res.type("html").send(landingPage({
       prices: PRICES,
       paymentsMode: config.payments.mode,
@@ -175,7 +178,7 @@ function handler(kind, getEvidence, validate, base) {
         const fetched = await getEvidence(req.body);
         const evidence = typeof fetched === "string" ? fetched : fetched.evidence;
         const result = await runVerdict(kind, evidence, { rawHtml: fetched.rawHtml || "", stages: ["fetching_evidence"] });
-        const receipt = logReceipt({ kind, input: req.body, verdict: result.verdict, confidence: result.confidence, summary: String(result.summary || "").slice(0, 280), injection_detected: result.injection_detected, model: result.model, quotes_verified: result.checks.quotes_verified, stages: result.checks.stages, paid_cents: req.payment.amountCents, payment_mode: req.payment.mode, tx: req.payment.tx ?? null, ms: Date.now() - started });
+        const receipt = logReceipt({ kind, input: req.body, verdict: result.verdict, confidence: result.confidence, summary: String(result.summary || "").slice(0, 280), reasons: (result.reasons || []).slice(0, 5).map((r) => ({ point: String(r?.point ?? "").slice(0, 500), quote: String(r?.quote ?? "").slice(0, 500) })), injection_detected: result.injection_detected, model: result.model, quotes_verified: result.checks.quotes_verified, stages: result.checks.stages, paid_cents: req.payment.amountCents, payment_mode: req.payment.mode, tx: req.payment.tx ?? null, ms: Date.now() - started });
         // The x402 middleware settles only after the handler returns, so
         // req.payment.tx is still null when the receipt is logged. Patch the
         // receipt once the response is sent: by then the middleware has set
@@ -211,9 +214,17 @@ function mountVerdictRoutes(base) {
     res.json(paymentTerms(req.params.kind, base));
   });
 
-  app.post(`${base}/verdict/claim`, ...handler("claim", (b) => claimEvidence(b.claim, b.sources || []), (b) => (!b.claim ? "claim is required" : null), base));
-  app.post(`${base}/verdict/link`, ...handler("link", (b) => linkEvidence(b.url), (b) => (!/^https?:\/\//.test(b.url || "") ? "url must start with http(s)://" : null), base));
-  app.post(`${base}/verdict/token`, ...handler("token", (b) => tokenEvidence(b.address, b.chain), (b) => (!b.address ? "address is required" : null), base));
+  app.post(`${base}/verdict/claim`, ...handler("claim", (b) => claimEvidence(b.claim, b.sources || []), (b) => {
+    if (typeof b.claim !== "string" || !b.claim.trim()) return "claim is required";
+    if (b.sources !== undefined && (!Array.isArray(b.sources) || b.sources.some((s) => typeof s !== "string"))) return "sources must be an array of URLs";
+    return null;
+  }, base));
+  app.post(`${base}/verdict/link`, ...handler("link", (b) => linkEvidence(b.url), (b) => (typeof b.url !== "string" || !/^https?:\/\//.test(b.url) ? "url must start with http(s)://" : null), base));
+  app.post(`${base}/verdict/token`, ...handler("token", (b) => tokenEvidence(b.address, b.chain), (b) => {
+    if (typeof b.address !== "string" || !b.address.trim()) return "address is required";
+    if (b.chain !== undefined && typeof b.chain !== "string") return "chain must be a string";
+    return null;
+  }, base));
 
   // A GET on a POST-only verdict path is a 405, not a 404.
   app.get(`${base}/verdict/:kind`, (req, res) => {
@@ -225,9 +236,12 @@ function mountVerdictRoutes(base) {
 mountVerdictRoutes("");
 mountVerdictRoutes("/v1");
 
-// Earnings dashboard (see src/pages.js). Polls /stats every 3 seconds.
+// Earnings dashboard (see src/pages.js). Polls /stats every 5 seconds.
 // Tx links go to the Kite testnet explorer.
 app.get("/dashboard", (req, res) => {
+  // Static page; the data comes from /stats polling, so a short shared-
+  // cache lifetime is safe.
+  res.set("Cache-Control", "public, max-age=60");
   res.type("html").send(dashboardPage());
 });
 
@@ -272,6 +286,7 @@ app.use((err, req, res, next) => {
   console.error(err);
   if (res.headersSent) return next(err);
   if (err?.type === "entity.parse.failed") return apiError(res, 400, "BAD_REQUEST", "Request body is not valid JSON");
+  if (err?.type === "entity.too.large") return apiError(res, 413, "PAYLOAD_TOO_LARGE", "Request body is too large");
   return apiError(res, err?.status || 500, "INTERNAL_ERROR", "Internal server error", { detail: String(err?.message || err) });
 });
 

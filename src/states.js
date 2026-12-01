@@ -196,10 +196,10 @@ export function formatStateMessage(template, ctx = {}) {
 
 // ---------------------------------------------------------------------------
 // Dashboard refresh: live polling of /stats.
-// `live` polls every 3 seconds; `paused` stops the timer; `error` keeps the
-// last good board on screen and says the refresh failed, instead of wiping
-// the list. A refresh already in flight is never started twice, so a slow
-// response cannot overwrite newer data.
+// `live` polls every 5 seconds; `paused` stops the timer, and so does a
+// hidden tab; `error` keeps the last good board on screen and says the
+// refresh failed, instead of wiping the list. A refresh already in flight
+// is never started twice, so a slow response cannot overwrite newer data.
 // ---------------------------------------------------------------------------
 export const DASHBOARD_STATES = {
   loading: { note: "Loading..." },

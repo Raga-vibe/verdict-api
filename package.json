@@ -6,7 +6,7 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
-    "dev": "node --watch src/server.js",
+    "dev": "ALLOW_PRIVATE_FETCH=1 node --watch src/server.js",
     "demo": "node demo/buyer.js",
     "fixtures": "node tests/serve.js",
     "eval": "node tests/eval.js"
@@ -22,5 +22,8 @@
     "express": "^4.21.0",
     "openai": "^4.67.0",
     "viem": "2.23.0"
+  },
+  "overrides": {
+    "ws": "^8.23.0"
   }
 }
