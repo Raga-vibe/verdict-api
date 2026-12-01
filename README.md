@@ -4,7 +4,7 @@
 
 Built for OpenServ SERV Hackathon Edition 02 (Kite track).
 
-**Live demo:** https://verdict-api-t50q.onrender.com — I checked it on Dec 1, 2026: `/health` returns ok with payments on, and `/stats` shows 6 paid calls, 18¢ earned. I submitted this on Nov 12, 2026.
+**Live demo:** https://verdict-api-t50q.onrender.com — I checked it on Dec 1, 2026: `/health` returns ok with payments on. `/stats` showed 6 paid calls, 18¢ earned before the audit redeploy that day; receipts reset on redeploy, so it counts from zero again. I submitted this on Nov 12, 2026.
 
 ## Endpoints
 
@@ -70,7 +70,7 @@ Open `http://localhost:3000/` in a browser for the landing page (pricing, how it
 
 ## Evidence
 
-- **Live site, checked Dec 1, 2026:** `GET /health` returns ok with payments on. `GET /stats` returns 6 calls, 6 paid, 18¢ earned, by verdict safe 2 / risky 2 / unclear 2. Receipts reset on redeploy, so `/stats` only shows the current window.
+- **Live site, checked Dec 1, 2026:** `GET /health` returns ok with payments on. Before the audit redeploy that day, `GET /stats` returned 6 calls, 6 paid, 18¢ earned, by verdict safe 2 / risky 2 / unclear 2. Receipts reset on redeploy, so `/stats` only shows the current window (0 since the Dec 1 redeploy). The paid calls themselves are on chain; see the three verified transactions below.
 - **Nov 12, 2026 demo run, three paid 3¢ link checks:** I verified all three on the Kite testnet explorer; each is Success, `transferWithAuthorization`, 0.03 pieUSD:
   - Scam page (Nike store on an unrelated domain, 99% confidence): [0x460a644c…eb3c19](https://testnet.kitescan.ai/tx/0x460a644c56a5a8ac2d455c9fb3f335c0762e07a9d41170b0347ae71385eb3c19)
   - Honest shop (Harbor &amp; Pine, 98% confidence): [0xf546392c…46ed05](https://testnet.kitescan.ai/tx/0xf546392c84681b7844bdcc8b9e64892d0e88ec3b823194e19059bc92df46ed05)
