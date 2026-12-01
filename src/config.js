@@ -47,6 +47,17 @@ export const config = {
     hardModel: process.env.SERV_HARD_MODEL || "gpt-5.4-mini-serv-multipath",
   },
   debug: process.env.DEBUG === "1",
+  // SERV v3 Graph Sharding. GRAPH_MODE=on routes each verdict kind to its
+  // graph (by gr_ id); off, or a kind with no id, uses the original
+  // single-prompt pipeline in verdict.js.
+  graphs: {
+    mode: process.env.GRAPH_MODE === "on" ? "on" : "off",
+    ids: {
+      claim: process.env.GRAPH_ID_CLAIM || "",
+      link: process.env.GRAPH_ID_LINK || "",
+      token: process.env.GRAPH_ID_TOKEN || "",
+    },
+  },
   payments: {
     mode: process.env.PAYMENTS_MODE || "off",
     network: paymentNetwork,

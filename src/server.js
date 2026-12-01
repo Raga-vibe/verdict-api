@@ -5,6 +5,7 @@ import { isServConfigured } from "./serv.js";
 import { serviceUnavailableBody, servState } from "./states.js";
 import { linkEvidence, claimEvidence, tokenEvidence } from "./evidence.js";
 import { runVerdict } from "./verdict.js";
+import { graphIdFor, runGraphVerdict } from "./graphs.js";
 import { logReceipt, readReceipts, updateReceipt } from "./receipts.js";
 import { landingPage, dashboardPage } from "./pages.js";
 
@@ -186,9 +187,15 @@ function handler(kind, getEvidence, validate, base) {
     async (req, res) => {
       const started = Date.now();
       try {
-        const fetched = await getEvidence(req.body);
-        const evidence = typeof fetched === "string" ? fetched : fetched.evidence;
-        const result = await runVerdict(kind, evidence, { rawHtml: fetched.rawHtml || "", stages: ["fetching_evidence"] });
+        let result;
+        if (graphIdFor(kind)) {
+          // SERV v3 Graph Sharding path: one graph per verdict kind.
+          result = await runGraphVerdict(kind, req.body);
+        } else {
+          const fetched = await getEvidence(req.body);
+          const evidence = typeof fetched === "string" ? fetched : fetched.evidence;
+          result = await runVerdict(kind, evidence, { rawHtml: fetched.rawHtml || "", stages: ["fetching_evidence"] });
+        }
         const receipt = logReceipt({ kind, input: req.body, verdict: result.verdict, confidence: result.confidence, summary: String(result.summary || "").slice(0, 280), reasons: (result.reasons || []).slice(0, 5).map((r) => ({ point: String(r?.point ?? "").slice(0, 500), quote: String(r?.quote ?? "").slice(0, 500) })), injection_detected: result.injection_detected, model: result.model, quotes_verified: result.checks.quotes_verified, stages: result.checks.stages, paid_cents: req.payment.amountCents, payment_mode: req.payment.mode, tx: req.payment.tx ?? null, ms: Date.now() - started });
         // The x402 middleware settles only after the handler returns, so
         // req.payment.tx is still null when the receipt is logged. Patch the

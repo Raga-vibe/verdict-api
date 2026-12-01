@@ -121,7 +121,7 @@ function htmlToText(html) {
     .trim();
 }
 
-async function fetchText(url, limit = 12000) {
+export async function fetchText(url, limit = 12000) {
   let current = url;
   // One overall deadline for the whole redirect chain, not 10 s per hop:
   // a chain of slow redirects could otherwise hold the request for a minute.
@@ -207,5 +207,34 @@ export async function tokenEvidence(address, chain) {
     return `Token ${address}\n` + lines.join("\n");
   } catch (e) {
     return `Token ${address}: could not be checked (${e.message}). No trading data is available, so the verdict must be unclear.`;
+  }
+}
+
+// Structured DexScreener pairs for the Token Check graph (graph script
+// steps have no network, so the server fetches and the graph scores).
+export async function tokenPairs(address, chain) {
+  if (typeof address !== "string" || address.length > 100) return { pairs: [], error: "Token address looks invalid" };
+  try {
+    const res = await fetch(`https://api.dexscreener.com/latest/dex/tokens/${encodeURIComponent(address)}`, { signal: AbortSignal.timeout(10000) });
+    if (!res.ok) throw new Error(`DexScreener answered HTTP ${res.status}`);
+    const data = JSON.parse(await readCappedText(res));
+    let pairs = Array.isArray(data?.pairs) ? data.pairs : [];
+    if (chain) pairs = pairs.filter((p) => p.chainId === String(chain).toLowerCase());
+    const num = (v) => (v === undefined || v === null || !Number.isFinite(Number(v)) ? null : Number(v));
+    return {
+      pairs: pairs.slice(0, 5).map((p) => ({
+        pair: `${p.baseToken?.symbol}/${p.quoteToken?.symbol}`,
+        dex: String(p.dexId ?? "unknown"),
+        chain: String(p.chainId ?? "unknown"),
+        liquidityUsd: num(p.liquidity?.usd),
+        volume24hUsd: num(p.volume?.h24),
+        ageDays: p.pairCreatedAt ? Number(((Date.now() - p.pairCreatedAt) / 86400000).toFixed(1)) : null,
+        buys24h: num(p.txns?.h24?.buys),
+        sells24h: num(p.txns?.h24?.sells),
+        fdv: num(p.fdv),
+      })),
+    };
+  } catch (e) {
+    return { pairs: [], error: e.message };
   }
 }

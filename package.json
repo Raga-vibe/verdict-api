@@ -9,7 +9,8 @@
     "dev": "ALLOW_PRIVATE_FETCH=1 node --watch src/server.js",
     "demo": "node demo/buyer.js",
     "fixtures": "node tests/serve.js",
-    "eval": "node tests/eval.js"
+    "eval": "node tests/eval.js",
+    "graph": "node scripts/graph-run.js"
   },
   "engines": {
     "node": ">=20"
