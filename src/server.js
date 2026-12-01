@@ -9,7 +9,19 @@ import { logReceipt, readReceipts, updateReceipt } from "./receipts.js";
 import { landingPage, dashboardPage } from "./pages.js";
 
 const app = express();
+app.disable("x-powered-by");
 app.use(express.json({ limit: "100kb" }));
+
+// Security headers. No CSP: the pages load Google Fonts, link out to the
+// Kite explorer, GitHub and faucets, and the wallet widget uses
+// window.ethereum, so a CSP risks breaking them. Nothing here is framed,
+// so DENY is safe, and the other two are page-neutral.
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  next();
+});
 
 // Standard error envelope: { "error": "<human message>", "code": "<MACHINE_CODE>", ... }
 // The "error" string is kept so existing clients keep working; "code" is the
@@ -79,7 +91,6 @@ function openapiDoc() {
     properties: {
       error: { type: "string", description: "Human-readable message" },
       code: { type: "string", description: "Stable machine-readable code: VALIDATION_ERROR, UNKNOWN_KIND, METHOD_NOT_ALLOWED, NOT_FOUND, PAYMENT_REQUIRED, PAYMENT_FAILED, SERVICE_UNAVAILABLE, VERDICT_FAILED, INTERNAL_ERROR" },
-      detail: { type: "string" },
       path: { type: "string" },
     },
   };
@@ -197,7 +208,7 @@ function handler(kind, getEvidence, validate, base) {
         res.json({ ...result, receipt });
       } catch (e) {
         console.error(e);
-        apiError(res, 500, "VERDICT_FAILED", "verdict failed", { detail: String(e.message || e) });
+        apiError(res, 500, "VERDICT_FAILED", "verdict failed");
       }
     },
   ];
@@ -272,7 +283,31 @@ app.get("/stats", (req, res) => {
       earnedByKind[x.kind] = (earnedByKind[x.kind] || 0) + x.paid_cents;
     }
   }
-  const recent = r.slice().reverse().slice(offset, offset + limit);
+  // Public shape only: the stored receipt keeps the raw caller request in
+  // `input` and internal timing in `ms`, and neither leaves the server.
+  // The dashboard needs a display label, so derive a truncated `subject`
+  // from the same fields it used to read out of `input`.
+  const recent = r.slice().reverse().slice(offset, offset + limit).map((x) => {
+    const inp = x.input || {};
+    const raw = inp.claim || inp.url || inp.address || `${x.kind} check`;
+    return {
+      id: x.id,
+      at: x.at,
+      kind: x.kind,
+      verdict: x.verdict,
+      confidence: x.confidence,
+      summary: x.summary,
+      reasons: x.reasons,
+      injection_detected: x.injection_detected,
+      model: x.model,
+      quotes_verified: x.quotes_verified,
+      stages: x.stages,
+      paid_cents: x.paid_cents,
+      payment_mode: x.payment_mode,
+      tx: x.tx,
+      subject: String(raw).slice(0, 140),
+    };
+  });
   res.json({ calls: r.length, paid_calls: paidCalls, earned_cents: r.reduce((s, x) => s + (x.payment_mode === "x402" ? x.paid_cents : 0), 0), by_kind: byKind, by_verdict: byVerdict, earned_by_kind: earnedByKind, limit, offset, total: r.length, recent });
 });
 
@@ -287,7 +322,7 @@ app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
   if (err?.type === "entity.parse.failed") return apiError(res, 400, "BAD_REQUEST", "Request body is not valid JSON");
   if (err?.type === "entity.too.large") return apiError(res, 413, "PAYLOAD_TOO_LARGE", "Request body is too large");
-  return apiError(res, err?.status || 500, "INTERNAL_ERROR", "Internal server error", { detail: String(err?.message || err) });
+  return apiError(res, err?.status || 500, "INTERNAL_ERROR", "Internal server error");
 });
 
 app.listen(config.port, () => console.log(`Verdict API v${API_VERSION} on :${config.port} (payments ${config.payments.mode})`));

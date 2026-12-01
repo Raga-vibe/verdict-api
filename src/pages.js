@@ -894,6 +894,9 @@ function bars(host, obj, colors) {
   });
 }
 function subjectFor(x) {
+  // /stats now sends a truncated subject; the input-based read below is
+  // only a fallback for a cached dashboard page fetching the new shape.
+  if (x.subject) return x.subject;
   var inp = x.input || {};
   if (inp.claim) return inp.claim;
   if (inp.url) return inp.url;
