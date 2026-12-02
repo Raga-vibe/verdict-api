@@ -194,7 +194,12 @@ function handler(kind, getEvidence, validate, base) {
         } else {
           const fetched = await getEvidence(req.body);
           const evidence = typeof fetched === "string" ? fetched : fetched.evidence;
-          result = await runVerdict(kind, evidence, { rawHtml: fetched.rawHtml || "", stages: ["fetching_evidence"] });
+          result = await runVerdict(kind, evidence, {
+            rawHtml: fetched.rawHtml || "",
+            stages: ["fetching_evidence"],
+            quoteEvidence: typeof fetched.quoteEvidence === "string" ? fetched.quoteEvidence : null,
+            hasEvidence: fetched.hasEvidence !== false,
+          });
         }
         const receipt = logReceipt({ kind, input: req.body, verdict: result.verdict, confidence: result.confidence, summary: String(result.summary || "").slice(0, 280), reasons: (result.reasons || []).slice(0, 5).map((r) => ({ point: String(r?.point ?? "").slice(0, 500), quote: String(r?.quote ?? "").slice(0, 500) })), injection_detected: result.injection_detected, model: result.model, quotes_verified: result.checks.quotes_verified, stages: result.checks.stages, paid_cents: req.payment.amountCents, payment_mode: req.payment.mode, tx: req.payment.tx ?? null, ms: Date.now() - started });
         // The x402 middleware settles only after the handler returns, so

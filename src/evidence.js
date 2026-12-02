@@ -244,26 +244,26 @@ export async function linkEvidence(url) {
       `HTTP status: ${page.status}`,
       `PAGE TEXT: ${page.text}`,
     ].join("\n");
-    return { evidence, rawHtml: page.rawHtml };
+    return { evidence, rawHtml: page.rawHtml, hasEvidence: true };
   } catch (e) {
-    return { evidence: `URL requested: ${url}\nThe page could not be fetched (${e.message}). No page evidence is available, so the verdict must be unclear.`, rawHtml: "" };
+    return { evidence: `URL requested: ${url}\nThe page could not be fetched (${e.message}). No page evidence is available, so the verdict must be unclear.`, rawHtml: "", hasEvidence: false };
   }
 }
 
+// Sources are fetched in parallel (they used to be fetched one after
+// another, up to 3 x 10 s). Quotes must come from the sources, never from
+// the CLAIM line, so `quoteEvidence` holds the source text only.
 export async function claimEvidence(claim, sources = []) {
-  const parts = [`CLAIM: ${claim}`];
   // A non-array sources value used to be sliced as a string, so the loop
   // fetched one character at a time; only real URL strings are fetched.
   const list = Array.isArray(sources) ? sources.filter((s) => typeof s === "string").slice(0, 3) : [];
-  for (const s of list) {
-    try {
-      const page = await fetchText(s, 6000);
-      parts.push(`SOURCE ${page.url}: ${page.text}`);
-    } catch (e) {
-      parts.push(`SOURCE ${s}: could not be fetched`);
-    }
-  }
-  return parts.join("\n\n");
+  const results = await Promise.all(list.map((s) => fetchText(s, 6000).then((page) => ({ ok: true, line: `SOURCE ${page.url}: ${page.text}` }), () => ({ ok: false, line: `SOURCE ${s}: could not be fetched` }))));
+  const lines = results.map((r) => r.line);
+  return {
+    evidence: [`CLAIM: ${claim}`, ...lines].join("\n\n"),
+    quoteEvidence: results.filter((r) => r.ok).map((r) => r.line).join("\n\n"),
+    hasEvidence: results.some((r) => r.ok),
+  };
 }
 
 export async function tokenEvidence(address, chain) {
@@ -282,14 +282,14 @@ export async function tokenEvidence(address, chain) {
     const data = JSON.parse(await readCappedText(res.body));
     let pairs = Array.isArray(data?.pairs) ? data.pairs : [];
     if (chain) pairs = pairs.filter((p) => p.chainId === String(chain).toLowerCase());
-    if (!pairs.length) return `Token ${address}: no trading pairs found.`;
+    if (!pairs.length) return { evidence: `Token ${address}: no trading pairs found.`, hasEvidence: false };
     const lines = pairs.slice(0, 5).map((p) => {
       const ageDays = p.pairCreatedAt ? ((Date.now() - p.pairCreatedAt) / 86400000).toFixed(1) : "unknown";
       return `Pair ${p.baseToken?.symbol}/${p.quoteToken?.symbol} on ${p.dexId} (${p.chainId}): liquidity USD ${p.liquidity?.usd ?? "unknown"}, 24h volume USD ${p.volume?.h24 ?? "unknown"}, age days ${ageDays}, 24h buys ${p.txns?.h24?.buys ?? "?"}, 24h sells ${p.txns?.h24?.sells ?? "?"}, FDV ${p.fdv ?? "unknown"}`;
     });
-    return `Token ${address}\n` + lines.join("\n");
+    return { evidence: `Token ${address}\n` + lines.join("\n"), hasEvidence: true };
   } catch (e) {
-    return `Token ${address}: could not be checked (${e.message}). No trading data is available, so the verdict must be unclear.`;
+    return { evidence: `Token ${address}: could not be checked (${e.message}). No trading data is available, so the verdict must be unclear.`, hasEvidence: false };
   }
 }
 

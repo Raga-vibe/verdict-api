@@ -58,21 +58,37 @@ function normConfidence(value) {
   return Math.min(1, Math.max(0, c));
 }
 
-export async function runVerdict(kind, evidence, { rawHtml = "", stages = [] } = {}) {
+// Nothing gathered = never favorable. Shared with the graph path.
+export function capWithoutEvidence(verdict, confidence, hasEvidence, trace) {
+  if (hasEvidence || (verdict !== "safe" && verdict !== "true")) return { verdict, confidence };
+  trace.push("no_evidence_override");
+  return { verdict: "unclear", confidence: Math.min(confidence, 0.3) };
+}
+
+// `quoteEvidence` is the text quotes must come from when it differs from
+// the prompt evidence (a claim's quotes must come from its sources, not
+// from the CLAIM line itself). `hasEvidence` is false when nothing could be
+// gathered (page fetch failed, no source fetched, no trading pairs): then a
+// favorable verdict (safe / true) is never returned, whatever the model said.
+// `ask` replaces the SERV call in tests.
+export async function runVerdict(kind, evidence, { rawHtml = "", stages = [], quoteEvidence = null, hasEvidence = true, ask = askServ } = {}) {
   // The stages this call actually walks, in order. They are returned in
   // `checks.stages` so the verdict explains itself; the verdict, the
   // confidence, and the reasons are decided exactly as before.
   const trace = [...stages];
   const injection = kind === "link" ? scanInjection(rawHtml) : { found: false, snippets: [] };
   if (kind === "link") trace.push("scanning");
+  let quoteSource = quoteEvidence ?? evidence;
   if (injection.found) {
-    evidence += `\nINJECTION SCANNER SNIPPETS:\n${injection.snippets.map((snippet) => `- ${snippet}`).join("\n")}`;
+    const block = `\nINJECTION SCANNER SNIPPETS:\n${injection.snippets.map((snippet) => `- ${snippet}`).join("\n")}`;
+    quoteSource += block;
+    evidence += block;
   }
   const system = PROMPTS[kind];
   const user = `EVIDENCE:\n"""\n${evidence}\n"""`;
 
   trace.push("serv_first");
-  let first = await askServ({ system, user });
+  let first = await ask({ system, user });
   let result = parse(first.text);
   let model = first.model;
 
@@ -85,7 +101,7 @@ export async function runVerdict(kind, evidence, { rawHtml = "", stages = [] } =
   if (!usable(result, kind) || normConfidence(result.confidence) < 0.6) {
     trace.push("serv_retry");
     try {
-      const second = await askServ({ system, user, hard: true });
+      const second = await ask({ system, user, hard: true });
       const r2 = parse(second.text);
       if (r2 && usable(r2, kind) && (!usable(result, kind) || normConfidence(r2.confidence) >= normConfidence(result.confidence))) {
         result = r2;
@@ -98,14 +114,14 @@ export async function runVerdict(kind, evidence, { rawHtml = "", stages = [] } =
 
   result ??= { verdict: "unclear", confidence: 0, summary: "Model output could not be parsed.", reasons: [] };
   trace.push("checking_quotes");
-  const { kept, dropped } = checkQuotes(result, evidence);
+  const { kept, dropped } = checkQuotes(result, quoteSource);
   let verdict = ALLOWED[kind].includes(result.verdict) ? result.verdict : "unclear";
   let confidence = normConfidence(result.confidence);
   let reasons = kept;
 
   if (injection.found) {
     const scannerReasons = injection.snippets.map((snippet) => ({ point: "Hidden or instruction-like text was detected in the page HTML.", quote: snippet }));
-    const checkedScannerReasons = checkQuotes({ reasons: scannerReasons }, evidence).kept;
+    const checkedScannerReasons = checkQuotes({ reasons: scannerReasons }, quoteSource).kept;
     reasons = [...kept, ...checkedScannerReasons];
     if (verdict === "safe" || verdict === "unclear") {
       trace.push("injection_override");
@@ -124,6 +140,7 @@ export async function runVerdict(kind, evidence, { rawHtml = "", stages = [] } =
       verdict = "unclear";
     }
   }
+  ({ verdict, confidence } = capWithoutEvidence(verdict, confidence, hasEvidence, trace));
 
   // Guard: a misspelled stage name is a programming error, not a verdict.
   for (const s of trace) if (!VERDICT_STAGES[s]) throw new Error(`Unknown verdict stage: ${s}`);

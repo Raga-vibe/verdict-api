@@ -150,7 +150,7 @@ export const VERDICT_STAGES = {
   serv_retry: "Hard SERV model retry: the first answer was unparseable or below 0.6 confidence.",
   checking_quotes: "Every quoted reason checked word for word against the evidence, in code.",
   injection_override: "Hidden instruction-like text was found, so a safe or unclear verdict was pushed to risky.",
-  no_evidence_override: "No verified reason survived, so the verdict was pushed to unclear.",
+  no_evidence_override: "No verified reason survived, or nothing could be gathered (page fetch failed, no source fetched, no trading pairs) and the verdict was favorable, so the verdict was pushed to unclear.",
   done: "Verdict returned.",
 };
 

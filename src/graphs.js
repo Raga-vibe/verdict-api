@@ -25,7 +25,7 @@ import OpenAI from "openai";
 import { config } from "./config.js";
 import { fetchText, tokenPairs } from "./evidence.js";
 import { scanInjection } from "./injection.js";
-import { runVerdict, checkQuotes } from "./verdict.js";
+import { runVerdict, checkQuotes, capWithoutEvidence } from "./verdict.js";
 import { VERDICT_STAGES } from "./states.js";
 
 const ALLOWED = {
@@ -72,6 +72,7 @@ export async function buildGraphInput(kind, body) {
         input: { url: body.url, finalUrl: page.url, httpStatus: page.status, pageText: page.text, rawHtml: page.rawHtml ? page.rawHtml.slice(0, 40000) : null },
         evidence,
         rawHtml: page.rawHtml || "",
+        hasEvidence: true,
       };
     } catch (e) {
       const note = `The page could not be fetched (${e.message}).`;
@@ -79,22 +80,23 @@ export async function buildGraphInput(kind, body) {
         input: { url: body.url, finalUrl: body.url, httpStatus: 0, pageText: note, rawHtml: null },
         evidence: `URL requested: ${body.url}\n${note} No page evidence is available, so the verdict must be unclear.`,
         rawHtml: "",
+        hasEvidence: false,
       };
     }
   }
   if (kind === "claim") {
     const list = Array.isArray(body.sources) ? body.sources.filter((s) => typeof s === "string").slice(0, 3) : [];
-    const sources = [];
-    for (const url of list) {
-      try {
-        const page = await fetchText(url, 6000);
-        sources.push({ url: page.url, status: "ok", text: page.text });
-      } catch {
-        sources.push({ url, status: "failed", text: "" });
-      }
-    }
-    const evidence = [`CLAIM: ${body.claim}`, ...sources.map((s) => (s.status === "ok" ? `SOURCE ${s.url}: ${s.text}` : `SOURCE ${s.url}: could not be fetched`))].join("\n\n");
-    return { input: { claim: body.claim, sources }, evidence, rawHtml: "" };
+    // Fetched in parallel, not one after another (up to 3 x 10 s).
+    const sources = await Promise.all(list.map((url) => fetchText(url, 6000).then(
+      (page) => ({ url: page.url, status: "ok", text: page.text }),
+      () => ({ url, status: "failed", text: "" }),
+    )));
+    const line = (s) => (s.status === "ok" ? `SOURCE ${s.url}: ${s.text}` : `SOURCE ${s.url}: could not be fetched`);
+    const evidence = [`CLAIM: ${body.claim}`, ...sources.map(line)].join("\n\n");
+    // Quotes must come from the sources, never from the CLAIM line: a
+    // claim quoted back at itself is not evidence for it.
+    const ok = sources.filter((s) => s.status === "ok");
+    return { input: { claim: body.claim, sources }, evidence, quoteEvidence: ok.map(line).join("\n\n"), rawHtml: "", hasEvidence: ok.length > 0 };
   }
   if (kind === "token") {
     let pairs = [];
@@ -110,7 +112,7 @@ export async function buildGraphInput(kind, body) {
     const evidence = pairs.length
       ? `Token ${body.address}\n${lines.join("\n")}`
       : `Token ${body.address}: ${error ? `could not be checked (${error})` : "no trading pairs found"}. No trading data is available, so the verdict must be unclear.`;
-    return { input: { address: body.address, chain: body.chain ?? null, pairs }, evidence, rawHtml: "" };
+    return { input: { address: body.address, chain: body.chain ?? null, pairs }, evidence, rawHtml: "", hasEvidence: pairs.length > 0 };
   }
   throw new Error(`Unknown kind: ${kind}`);
 }
@@ -145,6 +147,11 @@ export async function runGraphVerdict(kind, body, deps = {}) {
   const graphId = deps.graphId || graphIdFor(kind);
   const trace = ["fetching_evidence"];
   const built = await (deps.buildGraphInput || buildGraphInput)(kind, body);
+  // Older stubs and callers may omit these: default to "evidence present"
+  // and "quotes come from the full evidence", the previous behaviour.
+  const hasEvidence = built.hasEvidence !== false;
+  const quoteEvidence = typeof built.quoteEvidence === "string" ? built.quoteEvidence : built.evidence;
+  const pipelineOpts = (stages) => ({ rawHtml: built.rawHtml, stages, quoteEvidence: typeof built.quoteEvidence === "string" ? built.quoteEvidence : null, hasEvidence });
   const injection = kind === "link" ? scanInjection(built.rawHtml || built.input.pageText || "") : { found: false, snippets: [] };
   if (kind === "link") trace.push("scanning");
 
@@ -168,7 +175,7 @@ export async function runGraphVerdict(kind, body, deps = {}) {
     trace.push("graph_fallback");
     try {
       // runVerdict adds its own "scanning" stage for links.
-      const res = await fallback(kind, built.evidence, { rawHtml: built.rawHtml, stages: trace.filter((s) => s !== "scanning") });
+      const res = await fallback(kind, built.evidence, pipelineOpts(trace.filter((s) => s !== "scanning")));
       return { ...res, checks: { ...res.checks, graph_fallback: { graph_id: graphId, run_id: runId, reason: failure } } };
     } catch (e2) {
       console.error(`[Graph] fallback pipeline failed too: ${e2.message}`);
@@ -192,14 +199,14 @@ export async function runGraphVerdict(kind, body, deps = {}) {
 
   // Server-side checks: the graph's own quote check does not count.
   trace.push("checking_quotes");
-  const { kept, dropped } = checkQuotes(r, built.evidence);
+  const { kept, dropped } = checkQuotes(r, quoteEvidence);
   let verdict = r.verdict;
   let confidence = Math.min(1, Math.max(0, Number(r.confidence)));
   let reasons = kept;
 
   if (injection.found) {
     const scannerReasons = injection.snippets.map((snippet) => ({ point: "Hidden or instruction-like text was detected in the page HTML.", quote: snippet }));
-    const checked = checkQuotes({ reasons: scannerReasons }, built.evidence).kept;
+    const checked = checkQuotes({ reasons: scannerReasons }, quoteEvidence).kept;
     const have = new Set(reasons.map((x) => String(x.quote).toLowerCase()));
     reasons = [...reasons, ...checked.filter((x) => !have.has(String(x.quote).toLowerCase()))];
     if (verdict === "safe" || verdict === "unclear") {
@@ -216,6 +223,7 @@ export async function runGraphVerdict(kind, body, deps = {}) {
       verdict = "unclear";
     }
   }
+  ({ verdict, confidence } = capWithoutEvidence(verdict, confidence, hasEvidence, trace));
 
   // Second opinion on a doubtful "risky". The graph's final Jev tier can
   // call an honest page risky with no concrete red flag behind it (eval:
@@ -231,7 +239,7 @@ export async function runGraphVerdict(kind, body, deps = {}) {
   if (doubtful) {
     trace.push("second_opinion");
     try {
-      const res = await fallback(kind, built.evidence, { rawHtml: built.rawHtml, stages: trace.filter((s) => s !== "scanning") });
+      const res = await fallback(kind, built.evidence, pipelineOpts(trace.filter((s) => s !== "scanning")));
       const firm = res && res.verdict !== "unclear" && ALLOWED[kind].includes(res.verdict) && Array.isArray(res.reasons) && res.reasons.length > 0;
       if (firm) {
         return {

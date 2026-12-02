@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { runGraphVerdict, buildGraphInput } from "../src/graphs.js";
+import { runVerdict } from "../src/verdict.js";
 
 const fixture = (f) => fs.readFileSync(new URL(`./fixtures/${f}`, import.meta.url), "utf8");
 const toText = (html) => html.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<!--([\s\S]*?)-->/g, " [HTML COMMENT: $1] ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
@@ -168,4 +169,53 @@ test("second opinion that is unclear or fails keeps the graph's risky", async ()
   assert.ok(a.checks.stages.includes("second_opinion"));
   const b = await runGraphVerdict("token", { address: "0xabc" }, { ...deps, runVerdict: async () => { throw new Error("SERV down"); } });
   assert.equal(b.verdict, "risky");
+});
+
+// A failure or an empty evidence set must never produce safe / true.
+test("claim with no fetched source: a 'true' quoting the claim itself becomes unclear", async () => {
+  const r = await runGraphVerdict("claim", { claim: "The moon is made of cheese" }, {
+    ...base,
+    buildGraphInput: async () => ({ input: { claim: "The moon is made of cheese", sources: [] }, evidence: "CLAIM: The moon is made of cheese", quoteEvidence: "", rawHtml: "", hasEvidence: false }),
+    callGraph: graphSays({ verdict: "true", confidence: 0.95, summary: "s", reasons: [{ point: "stated", quote: "The moon is made of cheese" }] }),
+  });
+  assert.equal(r.verdict, "unclear");
+  assert.ok(r.confidence <= 0.3);
+  assert.equal(r.checks.quotes_verified, 0);
+});
+
+test("link that could not be fetched: a quoted 'safe' still becomes unclear", async () => {
+  const r = await runGraphVerdict("link", { url: "https://shop.example" }, {
+    ...base,
+    buildGraphInput: async () => ({ input: { url: "https://shop.example", pageText: "" }, evidence: "URL requested: https://shop.example\nThe page could not be fetched (timeout).", rawHtml: "", hasEvidence: false }),
+    callGraph: graphSays({ verdict: "safe", confidence: 0.9, summary: "s", reasons: [{ point: "domain", quote: "URL requested: https://shop.example" }] }),
+  });
+  assert.equal(r.verdict, "unclear");
+  assert.ok(r.checks.stages.includes("no_evidence_override"));
+});
+
+test("token with no pairs: an unfavorable verdict is allowed to stand", async () => {
+  const r = await runGraphVerdict("token", { address: "0xabc" }, {
+    ...base,
+    buildGraphInput: async () => ({ input: { address: "0xabc", pairs: [] }, evidence: "Token 0xabc: no trading pairs found.", rawHtml: "", hasEvidence: false }),
+    callGraph: graphSays({ verdict: "scam", confidence: 0.8, summary: "s", reasons: [{ point: "none", quote: "no trading pairs found" }] }),
+  });
+  assert.equal(r.verdict, "scam");
+});
+
+test("pipeline: claim quotes must come from sources, not the CLAIM line", async () => {
+  const ask = async () => ({ text: JSON.stringify({ verdict: "true", confidence: 0.9, summary: "s", reasons: [{ point: "p", quote: "cats can fly" }] }), model: "m" });
+  const r = await runVerdict("claim", "CLAIM: cats can fly\n\nSOURCE https://s.example: could not be fetched", { quoteEvidence: "", hasEvidence: false, ask });
+  assert.equal(r.verdict, "unclear");
+  assert.equal(r.checks.quotes_dropped, 1);
+});
+
+test("pipeline: a SERV error throws (server answers 500, x402 settlement is cancelled), never a verdict", async () => {
+  await assert.rejects(runVerdict("link", "URL requested: x", { ask: async () => { throw new Error("SERV 502"); } }), /SERV 502/);
+});
+
+test("pipeline: safe on a link with evidence and verified quotes is kept", async () => {
+  const ev = "URL requested: https://a.example\nPAGE TEXT: Card payments, 30-day returns, trading since 2014.";
+  const ask = async () => ({ text: JSON.stringify({ verdict: "safe", confidence: 0.9, summary: "s", reasons: [{ point: "p", quote: "30-day returns" }] }), model: "m" });
+  const r = await runVerdict("link", ev, { rawHtml: "<p>Card payments, 30-day returns</p>", ask });
+  assert.equal(r.verdict, "safe");
 });
