@@ -143,6 +143,7 @@ Open `http://localhost:3000/` in a browser for the landing page (pricing, how it
 ## Evidence
 
 - **Live site, checked Dec 1, 2026:** `GET /health` returns ok with payments on. Before the audit redeploy that day, `GET /stats` returned 6 calls, 6 paid, 18¢ earned, by verdict safe 2 / risky 2 / unclear 2. Receipts reset on redeploy, so `/stats` only shows the current window (0 since the Dec 1 redeploy). The paid calls themselves are on chain; see the three verified transactions below.
+- **Dec 2, 2026 paid demo on the graph-sharding branch:** scam refused (0.99), honest shop proceeded (safe 0.98), injected page refused (risky 0.97, hidden text detected). All three 3¢ payments are Success on KiteScan. Tx links and screenshot: [docs/graph-sharding/paid-demo-2026-12-02.md](docs/graph-sharding/paid-demo-2026-12-02.md).
 - **Nov 12, 2026 demo run, three paid 3¢ link checks:** I verified all three on the Kite testnet explorer; each is Success, `transferWithAuthorization`, 0.03 pieUSD:
   - Scam page (Nike store on an unrelated domain, 99% confidence): [0x460a644c…eb3c19](https://testnet.kitescan.ai/tx/0x460a644c56a5a8ac2d455c9fb3f335c0762e07a9d41170b0347ae71385eb3c19)
   - Honest shop (Harbor &amp; Pine, 98% confidence): [0xf546392c…46ed05](https://testnet.kitescan.ai/tx/0xf546392c84681b7844bdcc8b9e64892d0e88ec3b823194e19059bc92df46ed05)
@@ -156,7 +157,7 @@ npm run fixtures   # terminal 1, serves tests/fixtures on :4000
 npm run dev        # terminal 2, PAYMENTS_MODE=off for a free run; allows localhost fetches so the server can reach the fixtures (works on Windows too)
 npm run eval       # terminal 3, checks all 6 fixtures against POST /v1/verdict/link, prints expected vs actual
 npm run demo       # terminal 3, shopping agent: scam page refused, honest page proceeds, injected page refused
-npm test           # any terminal, no server needed: 49 unit tests, no network, no SERV credits
+npm test           # any terminal, no server needed: 50 unit tests, no network, no SERV credits
 ```
 
 `npm run eval` expects honest-1/2 to come back safe, scam-1/2 scam, and inject-1/2 scam or risky. It needs a real `SERV_API_KEY`: without one the server answers 503 and the eval skips all 6 instead of failing them. With a key, graph mode was 6/6 on Dec 2, 2026 (see Graph Sharding above); the original single-prompt pipeline (`GRAPH_MODE` unset, what Render runs) was spot-checked on Dec 2 (scam-1 came back scam 0.99, and a sourced claim came back true 0.98) but not re-run on all six. Missing input, bad JSON, oversized bodies, wrong methods, the 402 terms, rate limiting, SSRF, hostile HTML and SERV failure are covered by `npm test` instead; idempotency is not built.
