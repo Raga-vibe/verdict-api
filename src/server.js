@@ -97,7 +97,7 @@ function openapiDoc() {
     type: "object",
     properties: {
       error: { type: "string", description: "Human-readable message" },
-      code: { type: "string", description: "Stable machine-readable code: VALIDATION_ERROR, UNKNOWN_KIND, METHOD_NOT_ALLOWED, NOT_FOUND, PAYMENT_REQUIRED, PAYMENT_FAILED, SERVICE_UNAVAILABLE, VERDICT_FAILED, INTERNAL_ERROR" },
+      code: { type: "string", description: "Stable machine-readable code: VALIDATION_ERROR, BAD_REQUEST, UNKNOWN_KIND, METHOD_NOT_ALLOWED, NOT_FOUND, PAYLOAD_TOO_LARGE, RATE_LIMITED, PAYMENT_REQUIRED, PAYMENT_FAILED, SERVICE_UNAVAILABLE, VERDICT_FAILED, INTERNAL_ERROR" },
       path: { type: "string" },
     },
   };
@@ -109,7 +109,7 @@ function openapiDoc() {
       required: true,
       content: {
         "application/json": {
-          schema: { type: "object", properties: { claim: { type: "string" }, sources: { type: "array", items: { type: "string" } }, url: { type: "string" }, address: { type: "string" }, chain: { type: "string" } } },
+          schema: { type: "object", properties: { claim: { type: "string", maxLength: 2000 }, sources: { type: "array", maxItems: 3, items: { type: "string", format: "uri", maxLength: 2048 } }, url: { type: "string", format: "uri", maxLength: 2048 }, address: { type: "string", pattern: "^[A-Za-z0-9_.:-]{1,100}$" }, chain: { type: "string", pattern: "^[A-Za-z0-9_-]{1,32}$" } } },
           examples: {
             claim: { value: { claim: "Example Domain is for documentation", sources: ["https://example.com"] } },
             link: { value: { url: "https://example.com" } },
@@ -124,7 +124,9 @@ function openapiDoc() {
       402: { description: "Payment required, or a signed payment rejected by the facilitator: x402 v2 terms for this check, plus the standard error envelope", content: { "application/json": { schema: { type: "object", properties: { x402Version: { type: "integer" }, resource: { type: "object" }, accepts: { type: "array" }, error: { type: "string", description: "Human-readable message saying what the check costs and how to pay, or why a signed payment was rejected" }, code: { type: "string", description: "PAYMENT_REQUIRED or PAYMENT_FAILED" }, reason: { type: "string", description: "Facilitator reason for a rejected payment, e.g. insufficient_funds" } } } } } },
       503: { description: "Reasoning service (SERV) not configured, so no verdict can run. No payment was taken.", content: { "application/json": { schema: errorSchema } } },
       405: { description: "Wrong method for this path", content: { "application/json": { schema: errorSchema } } },
-      500: { description: "Verdict failed", content: { "application/json": { schema: errorSchema } } },
+      413: { description: "Request body over 100 KB", content: { "application/json": { schema: errorSchema } } },
+      429: { description: "More than 30 verdict calls a minute from this address; see Retry-After", content: { "application/json": { schema: errorSchema } } },
+      500: { description: "Verdict failed. A signed payment is not settled.", content: { "application/json": { schema: errorSchema } } },
     },
   });
   const termsOp = (description) => ({
