@@ -145,6 +145,7 @@ export const VERDICT_STAGES = {
   graph_run: "Graph path: the kind's SERV v3 graph ran (its own step trace is in checks.graph.stages).",
   graph_fallback: "Graph path: the graph call failed, timed out, or returned unusable output, so the original single-prompt pipeline ran instead.",
   fallback_failed: "Graph path: the fallback pipeline also failed, so the verdict is unclear with zero confidence.",
+  second_opinion: "Graph path: the graph said risky with no concrete red flag (no injection on a link, an empty red_flags list on a token), so the original pipeline re-judged the same evidence; its answer is used only when it is firm and quote-backed.",
   serv_first: "First SERV Reasoning pass.",
   serv_retry: "Hard SERV model retry: the first answer was unparseable or below 0.6 confidence.",
   checking_quotes: "Every quoted reason checked word for word against the evidence, in code.",
@@ -163,6 +164,7 @@ export const VERDICT_STAGE_ORDER = [
   "checking_quotes",
   "injection_override",
   "no_evidence_override",
+  "second_opinion",
   "fallback_failed",
   "done",
 ];

@@ -52,7 +52,7 @@ With `GRAPH_MODE=on` the paid endpoints use the graphs too; `off` (the default) 
 
 **Before and after, same injected page** ([`docs/graph-sharding/before-after-link.json`](docs/graph-sharding/before-after-link.json)): the original single prompt needed a hard retry, kept 1 quote, and only reached `risky` at 0.70 because the code override forced it. The graph reached `risky` 0.91 on its own with 6 verified quotes and no override.
 
-**Eval in graph mode** (`npm run eval`, 6 fixture pages, [`docs/graph-sharding/eval-graph-mode.txt`](docs/graph-sharding/eval-graph-mode.txt)): 5/6. Both scams and both injected pages were caught; `honest-2.html` came back `risky` 0.93 although the graph's own summary found no scam signals. The original pipeline's eval was 6/6. That miss is in the graph's final Jev tier step and is listed in Limits.
+**Eval in graph mode** (`npm run eval`, 6 fixture pages, [`docs/graph-sharding/eval-graph-mode.txt`](docs/graph-sharding/eval-graph-mode.txt)): 6/6. The first graph-mode run was 5/6: the graph's final Jev tier called `honest-2.html` `risky` 0.93 although its own read found no scam signals. The server now treats a `risky` with no concrete red flag (no injection on a link, an empty `red_flags` list on a token) as doubtful and has the original pipeline re-judge the same evidence; its answer is used only when it is firm and quote-backed, and `scam` is never re-judged. In the 6/6 run this fired once (honest-1, graph said risky, pipeline said safe 0.98).
 
 Screenshots: [graphs list](docs/graph-sharding/graphs-list.webp) · Link Check [canvas](docs/graph-sharding/link-check-canvas.webp) and [run](docs/graph-sharding/link-check-run.webp) · Claim Check [canvas](docs/graph-sharding/claim-check-canvas.webp) and [run](docs/graph-sharding/claim-check-run.webp) · Token Check [canvas](docs/graph-sharding/token-check-canvas.webp) and [run](docs/graph-sharding/token-check-run.webp).
 
@@ -61,14 +61,14 @@ Screenshots: [graphs list](docs/graph-sharding/graphs-list.webp) · Link Check [
 | Feature | Status | Evidence / limit |
 |---|---|---|
 | Three graphs on SERV v3 | Live | Console runs and API runs above |
-| Server-side re-check of graph answers | Live | `src/graphs.js`; `npm run test:graph` 8/8 |
+| Server-side re-check of graph answers | Live | `src/graphs.js`; `npm run test:graph` 12/12 |
 | Fallback to the original pipeline when the graph fails | Built and tested with mocks | Tests "graph down", "unparseable", "both down"; not forced against the real SERV API |
 | Graph mode on the Render deploy | Not enabled | Render runs `master` with `GRAPH_MODE` unset; graph mode is local or this branch only until it is switched on |
 | Paid x402 call through the graph path | Not demonstrated | Graph runs above were free calls (`PAYMENTS_MODE=off` / console) |
 
 ### Limits
 
-- The graph's final Jev risk tier can disagree with its own read: 1 false `risky` on an honest fixture out of 6. A risky verdict on an honest page is the safe direction, but it is a real miss.
+- The graph's final Jev risk tier can still call an honest page `risky` with no red flag. The server's second-opinion rule catches this (`checks.second_opinion`), at the cost of one extra model call on those runs.
 - Graph runs are slower than one prompt (7-19 s vs about 3 s) and each costs about $0.01 in SERV credits.
 - Token Check has no quality-check step; its second read runs whenever the first read and the red flags disagree.
 - Graph steps have no network, so the server still fetches all evidence; the graph only judges it.

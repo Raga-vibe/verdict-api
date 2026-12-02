@@ -217,6 +217,37 @@ export async function runGraphVerdict(kind, body, deps = {}) {
     }
   }
 
+  // Second opinion on a doubtful "risky". The graph's final Jev tier can
+  // call an honest page risky with no concrete red flag behind it (eval:
+  // honest-2, risky 0.93). A "risky" link with no injection found by the
+  // server, or a "risky" token whose own red_flags list is empty, is
+  // re-judged by the original pipeline on the same evidence. Its answer is
+  // used only when it comes back with verified reasons and a firm verdict;
+  // otherwise the graph's risky stands. A "scam" verdict is never re-judged.
+  const doubtful = verdict === "risky" && (
+    (kind === "link" && !injection.found && r.injection_detected !== true) ||
+    (kind === "token" && Array.isArray(k.red_flags) && k.red_flags.length === 0)
+  );
+  if (doubtful) {
+    trace.push("second_opinion");
+    try {
+      const res = await fallback(kind, built.evidence, { rawHtml: built.rawHtml, stages: trace.filter((s) => s !== "scanning") });
+      const firm = res && res.verdict !== "unclear" && ALLOWED[kind].includes(res.verdict) && Array.isArray(res.reasons) && res.reasons.length > 0;
+      if (firm) {
+        return {
+          ...res,
+          checks: {
+            ...res.checks,
+            second_opinion: { graph_verdict: verdict, graph_confidence: confidence, pipeline_verdict: res.verdict, used: "pipeline" },
+            graph: { id: graphId, run_id: runId, stages: Array.isArray(k.stages) ? k.stages : [] },
+          },
+        };
+      }
+    } catch (e) {
+      console.error(`[Graph] second opinion failed, keeping graph verdict: ${e.message}`);
+    }
+  }
+
   guard(trace);
   trace.push("done");
   return {

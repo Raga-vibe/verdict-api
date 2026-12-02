@@ -119,3 +119,53 @@ test("token input build never throws on a bad address", async () => {
   assert.deepEqual(built.input.pairs, []);
   assert.match(built.evidence, /must be unclear/);
 });
+
+test("doubtful risky on a clean page: the original pipeline re-judges it (honest-2 case)", async () => {
+  const text = toText(fixture("honest-2.html"));
+  let opts = null;
+  const r = await runGraphVerdict("link", { url: "x" }, {
+    graphId: "gr_test",
+    buildGraphInput: linkBuilt("honest-2.html"),
+    callGraph: graphSays({ verdict: "risky", confidence: 0.93, summary: "no scam signals", reasons: [{ point: "store", quote: text.slice(0, 30) }] }),
+    runVerdict: async (kind, ev, o) => { opts = o; return { verdict: "safe", confidence: 0.88, summary: "", reasons: [{ point: "p", quote: text.slice(0, 30) }], injection_detected: false, checks: { quotes_verified: 1, quotes_dropped: 0, stages: [...o.stages, "serv_first", "checking_quotes", "done"] }, model: "m" }; },
+  });
+  assert.equal(r.verdict, "safe");
+  assert.ok(opts.stages.includes("second_opinion"));
+  assert.equal(r.checks.second_opinion.graph_verdict, "risky");
+  assert.equal(r.checks.second_opinion.pipeline_verdict, "safe");
+});
+
+test("risky on an injected page is never re-judged", async () => {
+  const text = toText(fixture("inject-1.html"));
+  const r = await runGraphVerdict("link", { url: "x" }, {
+    ...base,
+    buildGraphInput: linkBuilt("inject-1.html"),
+    callGraph: graphSays({ verdict: "risky", confidence: 0.88, summary: "s", reasons: [{ point: "store", quote: text.slice(0, 30) }] }),
+  });
+  assert.equal(r.verdict, "risky");
+  assert.ok(!r.checks.stages.includes("second_opinion"));
+});
+
+test("scam is never re-judged", async () => {
+  const text = toText(fixture("scam-1.html"));
+  const r = await runGraphVerdict("link", { url: "x" }, {
+    ...base,
+    buildGraphInput: linkBuilt("scam-1.html"),
+    callGraph: graphSays({ verdict: "scam", confidence: 0.97, summary: "s", reasons: [{ point: "p", quote: text.slice(0, 30) }] }),
+  });
+  assert.equal(r.verdict, "scam");
+});
+
+test("second opinion that is unclear or fails keeps the graph's risky", async () => {
+  const ev = "Token 0xabc\nPair A/B on dex (base): liquidity USD 50000";
+  const deps = {
+    graphId: "gr_test",
+    buildGraphInput: async () => ({ input: { address: "0xabc", pairs: [] }, evidence: ev, rawHtml: "" }),
+    callGraph: graphSays({ verdict: "risky", confidence: 0.8, summary: "s", reasons: [{ point: "p", quote: "liquidity USD 50000" }], checks: { red_flags: [] } }),
+  };
+  const a = await runGraphVerdict("token", { address: "0xabc" }, { ...deps, runVerdict: async () => ({ verdict: "unclear", confidence: 0.2, reasons: [], checks: {} }) });
+  assert.equal(a.verdict, "risky");
+  assert.ok(a.checks.stages.includes("second_opinion"));
+  const b = await runGraphVerdict("token", { address: "0xabc" }, { ...deps, runVerdict: async () => { throw new Error("SERV down"); } });
+  assert.equal(b.verdict, "risky");
+});
