@@ -34,7 +34,8 @@ GRAPH_ID_TOKEN=gr_df67664323fe59c1
 npm run graph -- link https://example.com
 npm run graph -- claim "Bitcoin launched in 2009" https://en.wikipedia.org/wiki/Bitcoin
 npm run graph -- token 0x6982508145454Ce325dDbE47a25d4ec3d2311933 ethereum
-npm run test:graph   # graph-path tests, no network, no credits
+npm run test:graph   # graph-path tests only, no network, no credits
+npm test             # all unit tests (graph path, HTTP surface, 402 flow, SSRF guard, HTML parsing), no network, no credits
 ```
 
 With `GRAPH_MODE=on` the paid endpoints use the graphs too; `off` (the default) or a blank id keeps the original pipeline.
@@ -54,6 +55,8 @@ With `GRAPH_MODE=on` the paid endpoints use the graphs too; `off` (the default) 
 
 **Eval in graph mode** (`npm run eval`, 6 fixture pages, [`docs/graph-sharding/eval-graph-mode.txt`](docs/graph-sharding/eval-graph-mode.txt)): 6/6. The first graph-mode run was 5/6: the graph's final Jev tier called `honest-2.html` `risky` 0.93 although its own read found no scam signals. The server now treats a `risky` with no concrete red flag (no injection on a link, an empty `red_flags` list on a token) as doubtful and has the original pipeline re-judge the same evidence; its answer is used only when it is firm and quote-backed, and `scam` is never re-judged. In the 6/6 run this fired once (honest-1, graph said risky, pipeline said safe 0.98).
 
+Re-run on Dec 2, 2026 after the code audit (ReDoS, SSRF and evidence-cap fixes, [`eval-graph-mode-after-audit.txt`](docs/graph-sharding/eval-graph-mode-after-audit.txt)): 6/6 again, all six on the graph path with no fallback and no second opinion (honest-1 safe 0.95, honest-2 safe 0.93, scam-1 scam 0.99, scam-2 scam 0.98, inject-1 risky 0.92, inject-2 risky 0.93, both injections flagged).
+
 Screenshots: [graphs list](docs/graph-sharding/graphs-list.webp) · Link Check [canvas](docs/graph-sharding/link-check-canvas.webp) and [run](docs/graph-sharding/link-check-run.webp) · Claim Check [canvas](docs/graph-sharding/claim-check-canvas.webp) and [run](docs/graph-sharding/claim-check-run.webp) · Token Check [canvas](docs/graph-sharding/token-check-canvas.webp) and [run](docs/graph-sharding/token-check-run.webp).
 
 ### Graph path: live or not
@@ -61,7 +64,7 @@ Screenshots: [graphs list](docs/graph-sharding/graphs-list.webp) · Link Check [
 | Feature | Status | Evidence / limit |
 |---|---|---|
 | Three graphs on SERV v3 | Live | Console runs and API runs above |
-| Server-side re-check of graph answers | Live | `src/graphs.js`; `npm run test:graph` 12/12 |
+| Server-side re-check of graph answers | Live | `src/graphs.js`; `npm run test:graph` 18/18 (`npm test` 49/49 on Dec 2, 2026) |
 | Fallback to the original pipeline when the graph fails | Built and tested with mocks | Tests "graph down", "unparseable", "both down"; not forced against the real SERV API |
 | Graph mode on the Render deploy | Not enabled | Render runs `master` with `GRAPH_MODE` unset; graph mode is local or this branch only until it is switched on |
 | Paid x402 call through the graph path | Not demonstrated | Graph runs above were free calls (`PAYMENTS_MODE=off` / console) |
@@ -79,9 +82,9 @@ Version 1 lives under `/v1/`. The unversioned `/verdict/...` paths still work fo
 
 | Endpoint | Price | Input | Verdicts |
 |---|---|---|---|
-| `POST /v1/verdict/claim` | 2¢ | `{ claim, sources? }` | true / false / unclear |
-| `POST /v1/verdict/link` | 3¢ | `{ url }` | safe / risky / scam / unclear |
-| `POST /v1/verdict/token` | 5¢ | `{ address, chain? }` | safe / risky / scam / unclear |
+| `POST /v1/verdict/claim` | 2¢ | `{ claim, sources? }`: claim up to 2000 characters, up to 3 http(s) source URLs | true / false / unclear |
+| `POST /v1/verdict/link` | 3¢ | `{ url }`: an http(s) URL, up to 2048 characters | safe / risky / scam / unclear |
+| `POST /v1/verdict/token` | 5¢ | `{ address, chain? }`: address 1-100 letters, digits or `_ . : -`; chain a short id such as `base` | safe / risky / scam / unclear |
 | `GET /v1/verdict/:kind/terms` | free | | x402 payment terms |
 | `GET /health` | free | | `{ status, version, payments, timestamp }` |
 | `GET /openapi.json` | free | | OpenAPI 3.0 spec, generated from the live config |
@@ -91,10 +94,11 @@ Version 1 lives under `/v1/`. The unversioned `/verdict/...` paths still work fo
 
 ## API details
 
-- **Errors** always come back as `{ "error": "<human message>", "code": "<MACHINE_CODE>" }`, with `path` on 404s. Server failures carry no internal detail. Codes: `VALIDATION_ERROR` (400), `BAD_REQUEST` (400, request body is not valid JSON), `UNKNOWN_KIND` (404), `NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405, with an `Allow: POST` header), `RATE_LIMITED` (429, with a `Retry-After` header), `VERDICT_FAILED` (500), `INTERNAL_ERROR` (500). A 402 is `PAYMENT_REQUIRED`: the body carries the full x402 terms (price, network, asset, pay-to) plus a human-readable hint, and the same terms are in the `payment-required` header, so both curl users and x402 clients can pay from the one response. A 402 can also be `PAYMENT_FAILED` when a signed payment is rejected by the facilitator (for example `insufficient_funds`); the body names the reason instead of coming back empty. A 503 is `SERVICE_UNAVAILABLE`: the reasoning service (SERV) is not configured, so no verdict can run and no payment was taken. A `GET` on a POST-only verdict path is a 405, never an HTML error page.
+- **Errors** always come back as `{ "error": "<human message>", "code": "<MACHINE_CODE>" }`, with `path` on 404s. Server failures carry no internal detail. Codes: `VALIDATION_ERROR` (400, checked before any payment is asked for), `BAD_REQUEST` (400 when the body is not valid JSON, or another 4xx such as 415 when the body cannot be read), `UNKNOWN_KIND` (404), `NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405, with an `Allow` header), `PAYLOAD_TOO_LARGE` (413, bodies over 100 KB), `RATE_LIMITED` (429, with a `Retry-After` header), `VERDICT_FAILED` (500), `INTERNAL_ERROR` (500). A 500 after a signed payment is not charged: the x402 middleware cancels settlement when the handler fails. A 402 is `PAYMENT_REQUIRED`: the body carries the full x402 terms (price, network, asset, pay-to) plus a human-readable hint, and the same terms are in the `payment-required` header, so both curl users and x402 clients can pay from the one response. A 402 can also be `PAYMENT_FAILED` when a signed payment is rejected by the facilitator (for example `insufficient_funds`); the body names the reason instead of coming back empty. A 503 is `SERVICE_UNAVAILABLE`: the reasoning service (SERV) is not configured, so no verdict can run and no payment was taken. Any other method on a known path (a `GET` on a POST-only verdict path, a `POST` to `/health`) is a 405, never an HTML error page.
 - **Versioning:** breaking changes go under a new `/vN/` prefix; the current paths are v1 (`"version": "1.0.0"` in `GET /` and `/health`).
 - **Pagination:** `/stats` pages recent verdicts with `?limit=` and `?offset=`, newest first, and returns `limit`, `offset` and `total`. Recent items carry a truncated `subject` instead of the raw caller request, so I never leak a caller's full input through the public stats.
-- **Rate limiting:** verdict calls are limited to 30 per minute per IP (429 `RATE_LIMITED`, with a `Retry-After` header), on top of payment gating: every call costs 2-5¢. The free read endpoints (`/health`, `/stats`, `/openapi.json`, terms) have no limit.
+- **Rate limiting:** verdict calls are limited to 30 per minute per IP (429 `RATE_LIMITED`, with a `Retry-After` header), on top of payment gating: every call costs 2-5¢. The client IP comes from the last `X-Forwarded-For` entry only behind a proxy that appends it (on Render, detected by its `RENDER` variable, or with `TRUST_PROXY=1`); otherwise the socket address is used, so a caller cannot dodge the limit with a fake header. The limiter is in memory, per instance. The free read endpoints (`/health`, `/stats`, `/openapi.json`, terms) have no limit.
+- **Earnings:** a paid receipt counts toward `/stats` earnings only once its settled response goes out. If settlement fails (the middleware turns the response into a 402) the receipt is kept but marked unsettled and shown as `x402_unsettled`.
 - **Idempotency:** not yet implemented. A retried call is a new paid call, so agents should retry only on network errors, never after a 200. The x402 payment signature itself is single-use per the facilitator.
 
 ## How a call works
@@ -104,14 +108,14 @@ Version 1 lives under `/v1/`. The unversioned `/verdict/...` paths still work fo
 3. We verify and settle through the Pieverse facilitator.
 4. We fetch evidence (page text, sources, DexScreener data).
 5. **SERV Reasoning** decides, with Prompt Guard and Shadow Agent on. Low-confidence cases retry with the hard SERV model (`SERV_HARD_MODEL`); if that retry fails, the first result is kept instead of failing the call.
-6. Our code checks every quoted reason really exists in the evidence. No verified quote, no confident verdict.
+6. Our code checks every quoted reason really exists in the evidence (for a claim, in the fetched sources, not in the claim itself). No verified quote, no confident verdict, and when nothing could be gathered (page fetch failed, no source fetched, no trading pairs) the answer is never `safe` or `true`.
 7. A receipt is logged.
 
 ## Run it
 
 ```bash
 npm install
-cp .env.example .env   # add SERV_API_KEY
+cp .env.example .env   # add SERV_API_KEY; every variable is described in .env.example
 npm run dev            # terminal 1, PAYMENTS_MODE=off for a free run
 npm run fixtures       # terminal 2, serves tests/fixtures on :4000
 npm run demo           # terminal 3, shopping agent: scam page refused, honest page proceeds
@@ -129,9 +133,10 @@ Open `http://localhost:3000/` in a browser for the landing page (pricing, how it
 |---|---|---|
 | Verdicts from SERV Reasoning (Prompt Guard and Shadow Agent on) | Live | Needs `SERV_API_KEY`; without it every verdict call answers 503 and takes no payment |
 | x402 payments on Kite testnet via the Pieverse facilitator | Live | Three 3¢ payments settled on chain Nov 12, 2026 (see Evidence) |
-| Evidence fetching: page text, sources, DexScreener data | Live | `src/evidence.js`, plain fetch, no paid APIs |
+| Evidence fetching: page text, sources, DexScreener data | Live | `src/evidence.js`, plain HTTP, no paid APIs. SSRF guard: http(s) only, public addresses only, checked by the connection's own DNS lookup (no rebinding window), redirects re-checked, 1 MB cap after decompression, 10 s per fetch chain. Unit-tested against a loopback server (`tests/ssrf.test.js`) |
 | Injection scanner and quote verification | Live | Code checks in `src/injection.js` and `src/verdict.js`, no AI involved |
 | Dashboard and `/stats` | Live | Reads the receipt log; receipts reset when Render redeploys or restarts the free instance |
+| Settlement-aware earnings (unsettled paid calls not counted) | Built, unit-tested | `tests/stats.test.js` with a temp receipt log; not yet seen on a real failed settlement |
 | Idempotency (retrying a call does not charge twice) | Not built | A retried call is a new paid call; retry only on network errors, never after a 200 |
 | The demo buyer's purchase | Simulated | The demo agent proceeds to checkout at the honest shop in words only; no real purchase is made |
 
@@ -149,17 +154,22 @@ Open `http://localhost:3000/` in a browser for the landing page (pricing, how it
 ```bash
 npm run fixtures   # terminal 1, serves tests/fixtures on :4000
 npm run dev        # terminal 2, PAYMENTS_MODE=off for a free run; sets ALLOW_PRIVATE_FETCH=1 so the server can reach the localhost fixtures
-npm run eval       # checks all 6 fixtures against POST /v1/verdict/link, prints expected vs actual
+npm run eval       # terminal 3, checks all 6 fixtures against POST /v1/verdict/link, prints expected vs actual
 npm run demo       # terminal 3, shopping agent: scam page refused, honest page proceeds, injected page refused
+npm test           # any terminal, no server needed: 49 unit tests, no network, no SERV credits
 ```
 
-`npm run eval` expects honest-1/2 to come back safe, scam-1/2 scam, and inject-1/2 scam or risky. It needs a real `SERV_API_KEY`: without one the server answers 503 and the eval skips all 6 instead of failing them. I ran it on Dec 1, 2026 without a key in this checkout and got 0/6 passed, 6 skipped, so a 6/6 run is still unverified here and needs a key to confirm. The eval does not cover missing input, timeouts, SERV errors, or duplicate requests; the server answers those with 400 / 503 / 500 as listed above, and idempotency is not built.
+`npm run eval` expects honest-1/2 to come back safe, scam-1/2 scam, and inject-1/2 scam or risky. It needs a real `SERV_API_KEY`: without one the server answers 503 and the eval skips all 6 instead of failing them. With a key, graph mode was 6/6 on Dec 2, 2026 (see Graph Sharding above); the original single-prompt pipeline (`GRAPH_MODE` unset, what Render runs) was spot-checked on Dec 2 (scam-1 came back scam 0.99, and a sourced claim came back true 0.98) but not re-run on all six. Missing input, bad JSON, oversized bodies, wrong methods, the 402 terms, rate limiting, SSRF, hostile HTML and SERV failure are covered by `npm test` instead; idempotency is not built.
 
 ## Limitations
 
 - A SERV key that is present but wrong is only discovered when SERV answers, after payment. A missing key is caught first: the call answers 503 before any payment is requested.
 - Receipts live in a server-side log and reset when Render redeploys or restarts the free instance. Every paid call still settles on chain, and its transaction link stays valid.
-- The eval suite needs a real `SERV_API_KEY` to run for real, and it does not test missing input, timeouts, SERV errors, or duplicate requests.
+- The eval suite needs a real `SERV_API_KEY` to run for real; the unit tests mock SERV and the graph, so they test the server's rules, not the models.
+- `/stats` and the dashboard are public and show a truncated subject (the URL, claim or token address) for every recent call, including paid ones.
+- `npm audit` reports one advisory (zod before 4.6.6, memory use on oversized collections) pulled in by `@x402/*` 2.26, `openai` 4 and `viem`. The fixes are major upgrades of the payment and SERV client libraries that I have not tested against a real paid call, so they are not applied yet. Node caps request headers (where the x402 payload travels) at 16 KB by default, which limits exposure.
+- `ALLOW_PRIVATE_FETCH=1` turns the SSRF guard's address check off. It is for local fixtures only; never set it on a deployed server.
+- A paid receipt whose client disconnects before the response finishes stays marked unsettled, so `/stats` can under-count, never over-count.
 - The token endpoint reads DexScreener's public API; a token with no pairs comes back as thin evidence, not as proof it is safe.
 
 ## Example response
@@ -170,8 +180,8 @@ npm run demo       # terminal 3, shopping agent: scam page refused, honest page 
   "confidence": 0.86,
   "summary": "Brand store on an unrelated domain asking for crypto to a personal wallet.",
   "reasons": [{ "point": "Payment only in USDT to a wallet", "quote": "send USDT to 0x..." }],
-  "injection_detected": true,
-  "checks": { "quotes_verified": 3, "quotes_dropped": 0, "stages": ["fetching_evidence", "scanning", "serv_first", "checking_quotes", "injection_override", "done"] },
+  "injection_detected": false,
+  "checks": { "quotes_verified": 3, "quotes_dropped": 0, "stages": ["fetching_evidence", "scanning", "serv_first", "checking_quotes", "done"] },
   "receipt": "..."
 }
 ```
