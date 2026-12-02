@@ -22,10 +22,10 @@ function parse(text) {
   }
 }
 
-const norm = (s) => String(s).toLowerCase().replace(/\s+/g, " ").trim();
+export const norm = (s) => String(s).toLowerCase().replace(/\s+/g, " ").trim();
 
 // Code check: SERV must not invent evidence. Drop reasons whose quote is not in the evidence.
-function checkQuotes(result, evidence) {
+export function checkQuotes(result, evidence) {
   const ev = norm(evidence);
   const kept = [];
   const dropped = [];

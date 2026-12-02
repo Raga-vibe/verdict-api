@@ -33,3 +33,6 @@ Split the work into these steps, in this order. Use code wherever no judgement i
 
 OUTPUT (one JSON object, nothing else):
 {"verdict": "safe" | "risky" | "scam" | "unclear", "confidence": number 0-1, "summary": string, "reasons": [{"point": string, "quote": string}], "injection_detected": boolean, "checks": {"quotes_verified": integer, "quotes_dropped": integer, "second_read": boolean, "stages": string[]}}
+
+
+Note (Dec 2, 2026): this is the prompt the graph was generated from. In the console, hard_read was then set to GPT-5.4 Mini on high reasoning (GPT-5.5 priced the run estimate above the balance) and agent steps were capped at max_tokens 1500 (hard_read 2000).

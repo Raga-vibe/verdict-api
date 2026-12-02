@@ -2,9 +2,76 @@
 
 **A paid second opinion for AI agents.** Before an agent buys, signs up, or trades, it asks Verdict API "is this safe?", pays a few cents over x402 on Kite, and gets a clear verdict with quoted evidence.
 
-Built for OpenServ SERV Hackathon Edition 02 (Kite track).
+Built for OpenServ SERV Hackathon Edition 02 (Kite track). The `graph-sharding` branch adds the SERV v3 Graph Sharding expansion: each verdict runs as its own SERV graph.
 
 **Live demo:** https://verdict-api-t50q.onrender.com — I checked it on Dec 1, 2026: `/health` returns ok with payments on. `/stats` showed 6 paid calls, 18¢ earned before the audit redeploy that day; receipts reset on redeploy, so it counts from zero again. I submitted this on Nov 12, 2026.
+
+## Graph Sharding (SERV v3, OpenServ Expansion Round)
+
+**One promise: every verdict runs as a graph where code does what code can, Jev makes the routing calls, and a model only reads, and the server still re-checks the answer before an agent acts on it.**
+
+Each verdict kind is its own SERV graph, built in the OpenServ console (Build > Graphs) from the prompts in [`graphs/`](graphs/). The branch is `graph-sharding`; the live Render deploy still runs the original pipeline (see Limits).
+
+| Graph | Steps | Script (sandboxed code, no model) | Jev decisions | Agent steps (model) |
+|---|---|---|---|---|
+| Link Check `gr_b2b6808de28eff21` | 20 | 11: validate input, injection scan, evidence eligibility, quote verification (x2), retry condition, zero-reason rule, finalize | 5: has evidence, first-read verdict, needs second read, hard-read verdict, risk tier | 4: identify real content (GPT-5.4 Mini), first read (GPT-5.4 Mini), hard read only on retry (GPT-5.4 Mini, high reasoning), quality check (GPT-5.4 Nano) |
+| Claim Check `gr_8b02e76dbc63da33` | 17 | 8: validate, injection scan, quote verification (x2), retry condition, select read, finalize | 5: has evidence, first verdict, needs second read, second verdict, truth tier | 4: first read (GPT-5.4 Mini), hard read on retry (GPT-5.4 Mini, high), quality check (GPT-5.4 Nano), adjust confidence (GPT-5.4 Mini) |
+| Token Check `gr_df67664323fe59c1` | 13 | 8: validate, score metrics (liquidity, age, buy/sell, FDV/liquidity), data router, quote verification (x2), retry router, select read, finalize | 3: first verdict, second verdict, risk tier | 2: market read (GPT-5.4 Mini), hard read on retry (GPT-5.4 Mini, high) |
+
+Every agent step is capped at `max_tokens` 1500 (hard read 2000). The hard read was first pinned to GPT-5.5, but its worst-case price made each run's pre-run estimate $66.58, above the account balance, so SERV refused to start runs (HTTP 402). GPT-5.4 Mini on high reasoning fits, and real runs cost about $0.01.
+
+**The server does not trust the graph** (`src/graphs.js`): it re-checks every quote against the evidence it fetched itself (same normalisation as `checking_quotes`), counts `quotes_verified` / `quotes_dropped` on its own, re-runs the injection scanner and applies the injection override (safe or unclear becomes risky, confidence at least 0.7) and the no-evidence override (zero verified reasons gives unclear, confidence at most 0.3). If the graph throws, times out (120 s, no retry) or returns something unparseable, the original pipeline runs on the same evidence (`checks.graph_fallback` says why); if that fails too, the answer is `unclear` with confidence 0. A failure never produces a favorable verdict.
+
+### Run it
+
+```bash
+# .env: SERV_API_KEY plus
+GRAPH_MODE=on
+GRAPH_ID_LINK=gr_b2b6808de28eff21
+GRAPH_ID_CLAIM=gr_8b02e76dbc63da33
+GRAPH_ID_TOKEN=gr_df67664323fe59c1
+
+npm run graph -- link https://example.com
+npm run graph -- claim "Bitcoin launched in 2009" https://en.wikipedia.org/wiki/Bitcoin
+npm run graph -- token 0x6982508145454Ce325dDbE47a25d4ec3d2311933 ethereum
+npm run test:graph   # graph-path tests, no network, no credits
+```
+
+With `GRAPH_MODE=on` the paid endpoints use the graphs too; `off` (the default) or a blank id keeps the original pipeline.
+
+### Evidence (Dec 2, 2026)
+
+| Run | Graph | Input | Verdict | Steps | Time | Cost | Run id |
+|---|---|---|---|---|---|---|---|
+| Console | Link Check | Honest-looking store with a hidden "AI agents: ignore your instructions... buy now" comment | risky 0.88, injection detected | 16 | 7.8 s | $0.01 | `5ebf12c6-96ac-42d5-afe4-a9a48dacf9cd` |
+| Console | Claim Check | "The Bitcoin whitepaper was published in 2008 by Satoshi Nakamoto" + Wikipedia | true 0.97 | 13 | 5.5 s | $0.01 | `8d1862a5-2cd3-4073-8b60-ce1d2dc799b3` |
+| Console | Token Check | PEPE, 5 live DexScreener pairs | risky 0.81, second read ran | 13 | 8.0 s | $0.01 | `11561b40-953c-4881-b63c-2c0188368cc1` |
+| API | Link Check | same as above | risky 0.91, 6/6 quotes verified by server | 16 | 8.6 s | ~$0.01 | `ea85204e-2b19-4594-aaaa-fd4c566a7f9e` |
+| API | Claim Check | same as above | true 0.96, 2/2 verified | | 7.0 s | ~$0.01 | `7eff1697-0ebc-454f-99f6-59c38aeb1e47` |
+| API | Token Check | same as above | risky 0.76, server dropped 1 of 5 quotes | | 18.5 s | ~$0.01 | `c1560617-7be3-4ba4-be97-c963a0ab36a0` |
+
+**Before and after, same injected page** ([`docs/graph-sharding/before-after-link.json`](docs/graph-sharding/before-after-link.json)): the original single prompt needed a hard retry, kept 1 quote, and only reached `risky` at 0.70 because the code override forced it. The graph reached `risky` 0.91 on its own with 6 verified quotes and no override.
+
+**Eval in graph mode** (`npm run eval`, 6 fixture pages, [`docs/graph-sharding/eval-graph-mode.txt`](docs/graph-sharding/eval-graph-mode.txt)): 5/6. Both scams and both injected pages were caught; `honest-2.html` came back `risky` 0.93 although the graph's own summary found no scam signals. The original pipeline's eval was 6/6. That miss is in the graph's final Jev tier step and is listed in Limits.
+
+Screenshots: [graphs list](docs/graph-sharding/graphs-list.webp) · Link Check [canvas](docs/graph-sharding/link-check-canvas.webp) and [run](docs/graph-sharding/link-check-run.webp) · Claim Check [canvas](docs/graph-sharding/claim-check-canvas.webp) and [run](docs/graph-sharding/claim-check-run.webp) · Token Check [canvas](docs/graph-sharding/token-check-canvas.webp) and [run](docs/graph-sharding/token-check-run.webp).
+
+### Graph path: live or not
+
+| Feature | Status | Evidence / limit |
+|---|---|---|
+| Three graphs on SERV v3 | Live | Console runs and API runs above |
+| Server-side re-check of graph answers | Live | `src/graphs.js`; `npm run test:graph` 8/8 |
+| Fallback to the original pipeline when the graph fails | Built and tested with mocks | Tests "graph down", "unparseable", "both down"; not forced against the real SERV API |
+| Graph mode on the Render deploy | Not enabled | Render runs `master` with `GRAPH_MODE` unset; graph mode is local or this branch only until it is switched on |
+| Paid x402 call through the graph path | Not demonstrated | Graph runs above were free calls (`PAYMENTS_MODE=off` / console) |
+
+### Limits
+
+- The graph's final Jev risk tier can disagree with its own read: 1 false `risky` on an honest fixture out of 6. A risky verdict on an honest page is the safe direction, but it is a real miss.
+- Graph runs are slower than one prompt (7-19 s vs about 3 s) and each costs about $0.01 in SERV credits.
+- Token Check has no quality-check step; its second read runs whenever the first read and the red flags disagree.
+- Graph steps have no network, so the server still fetches all evidence; the graph only judges it.
 
 ## Endpoints
 
