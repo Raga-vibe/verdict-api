@@ -94,11 +94,13 @@ footer{border-top:1px solid var(--line);padding:28px 0;color:var(--muted);font-s
 .bar-row .count{width:32px;text-align:right;color:#fff;font-weight:700}
 .empty{background:var(--panel);border:1px dashed var(--line);border-radius:12px;padding:28px;text-align:center;color:var(--muted)}
 .empty code{color:var(--accent)}
-@media(max-width:640px){.hero h1{font-size:32px}.hero{padding:40px 0 24px}.wrap{padding:0 16px}nav{gap:12px;font-size:13px}.kpi .value{font-size:28px}header.top .wrap{flex-wrap:wrap;height:auto;min-height:58px;padding-top:10px;padding-bottom:10px;row-gap:6px}header.top nav{margin-left:0}}
+@media(max-width:640px){.hero h1{font-size:32px}.hero{padding:40px 0 24px}.wrap{padding:0 16px}nav{gap:12px;font-size:13px}.kpi .value{font-size:28px}header.top .wrap{flex-wrap:wrap;height:auto;min-height:58px;padding-top:10px;padding-bottom:10px;row-gap:6px}header.top nav{margin-left:0;flex-wrap:wrap;row-gap:4px}}
 .dash-head{padding:36px 0 8px}
 .dash-head h1{font-size:34px}
 .refresh-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px;font-size:13px;color:var(--muted)}
 .refresh-row .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:6px}
+body[data-dash-state="error"] .refresh-row .dot{background:var(--red)}
+body[data-dash-state="paused"] .refresh-row .dot,body[data-dash-state="loading"] .refresh-row .dot{background:var(--muted)}
 .pause-btn{min-height:44px;padding:10px 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:14px;font-weight:600;cursor:pointer;transition:border-color .2s}
 .pause-btn:hover{border-color:var(--accent)}
 .kpi-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin:18px 0}
@@ -173,8 +175,12 @@ function topNav(active) {
 </div></header>`;
 }
 
+// HTML-escape a value interpolated into server-rendered markup. These come
+// from deploy config, not callers, but config is still not markup.
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
 export function landingPage({ prices, paymentsMode, network, asset, payTo }) {
-  const shortAddr = (a) => (a ? a.slice(0, 6) + "..." + a.slice(-4) : "not set");
+  const shortAddr = (a) => esc(a ? a.slice(0, 6) + "..." + a.slice(-4) : "not set");
   const body = `${topNav("home")}
 <main class="wrap">
 <div class="hero">
@@ -185,8 +191,8 @@ export function landingPage({ prices, paymentsMode, network, asset, payTo }) {
 <p class="lede">Verdict is a pay-per-call API that lets AI agents check whether a link, claim, or token is a scam before they act on it. Reasoning by SERV, payments by x402 on Kite testnet.</p>
 <div class="btns"><a class="btn primary" href="#try">Try it</a><a class="btn" href="/dashboard">Dashboard</a></div>
 <div class="status">
-<span class="pill"><span class="dot"></span><b>Live</b> &middot; payments ${paymentsMode}</span>
-<span class="pill">Network ${network}</span>
+<span class="pill"><span class="dot"></span><b>Live</b> &middot; payments ${esc(paymentsMode)}</span>
+<span class="pill">Network ${esc(network)}</span>
 <span class="pill">Token ${shortAddr(asset)}</span>
 <span class="pill">Seller ${shortAddr(payTo)}</span>
 </div>
@@ -215,7 +221,7 @@ export function landingPage({ prices, paymentsMode, network, asset, payTo }) {
 <button data-kind="link" class="active" aria-pressed="true">Link &middot; ${prices.link}&cent;</button>
 <button data-kind="token" aria-pressed="false">Token &middot; ${prices.token}&cent;</button>
 </div>
-<div class="kv" id="terms"><div class="row"><div class="k">Terms</div><div class="v">Loading...</div></div></div>
+<div class="kv" id="terms" aria-live="polite"><div class="row"><div class="k">Terms</div><div class="v">Loading...</div></div></div>
 <details><summary>View the full terms as JSON</summary><pre id="terms-json">Loading...</pre></details>
 <p class="sub" style="margin-top:20px">Then pay it for real:</p>
 <pre id="curl-example">curl -X POST https://verdict-api-t50q.onrender.com/v1/verdict/link -H "Content-Type: application/json" -d '{"url": "https://example.com"}'
@@ -226,7 +232,7 @@ export function landingPage({ prices, paymentsMode, network, asset, payTo }) {
 <h2>Try it for real, from this page</h2>
 <p class="sub">No terminal, no PC needed. Connect a wallet on Kite testnet, pay 3&cent; in testnet pieUSD, and get a real verdict for a link.</p>
 <div class="card" id="wt-card">
-<p class="wt-status" id="wt-status">Checking for a wallet...</p>
+<p class="wt-status" id="wt-status" role="status" aria-live="polite">Checking for a wallet...</p>
 <div class="wt-row" id="wt-actions"></div>
 <div id="wt-wallet" hidden>
 <div class="kv" style="margin-bottom:12px">
@@ -244,7 +250,7 @@ export function landingPage({ prices, paymentsMode, network, asset, payTo }) {
 <p class="wt-note">You sign one payment of 3&cent; in your wallet. Nothing is charged until you approve the signature in your wallet. Testnet only, so the pieUSD is free testnet money.</p>
 </div>
 <div id="wt-error" class="wt-error" role="alert" hidden></div>
-<div id="wt-result" class="wt-result"></div>
+<div id="wt-result" class="wt-result" aria-live="polite"></div>
 </div>
 <p class="sub" style="margin-top:14px">Need testnet pieUSD? Get free KITE at the <a href="https://faucet.gokite.ai" target="_blank" rel="noreferrer">Kite testnet faucet</a>, and testnet pieUSD from the Kite Passport sandbox (<code>kpass sandbox on</code>, then <code>kpass faucet drop</code>). No wallet yet? Install <a href="https://metamask.io/download/" target="_blank" rel="noreferrer">MetaMask</a>, or open this page inside your wallet app&rsquo;s browser.</p>
 </section>
@@ -610,7 +616,7 @@ load("link");
       return s.transaction || s.transactionHash || s.txHash || null;
     } catch (e) { return null; }
   }
-  function renderVerdict(d, url, tx) {
+  function renderVerdict(d, url, tx, paidCents) {
     resultEl.replaceChildren();
     var card = el("div", null, "vcard");
     var top = el("div", null, "vcard-top");
@@ -645,7 +651,8 @@ load("link");
       card.appendChild(list);
     }
     var meta = el("div", null, "vmeta");
-    meta.appendChild(el("span", "Link check, 3c paid"));
+    // A free call (payments off) used to be labelled "3c paid" too.
+    meta.appendChild(el("span", paidCents ? "Link check, " + paidCents + "c paid" : "Link check, no payment taken"));
     if (d.model) meta.appendChild(el("span", "Model " + d.model));
     if (d.receipt) meta.appendChild(el("span", "Receipt " + String(d.receipt).slice(0, 12) + "..."));
     if (tx) {
@@ -674,6 +681,10 @@ load("link");
     if (!req) { showError("Payment terms are not loaded yet. Reload the page and try again."); return; }
     busy = true;
     checkBtn.disabled = true;
+    // Visible loading state on the button itself, not only the status line.
+    var checkLabel = checkBtn.textContent;
+    checkBtn.textContent = "Checking...";
+    if (cardEl) cardEl.setAttribute("aria-busy", "true");
     clearError();
     resultEl.replaceChildren();
     setWtState("asking_terms");
@@ -695,7 +706,7 @@ load("link");
       if (!step) return null;
       if (step.done) {
         setWtState("done_free");
-        renderVerdict(step.data, url, txFromHeader(step.res));
+        renderVerdict(step.data, url, txFromHeader(step.res), null);
         return null;
       }
       var challenge = step.challenge;
@@ -754,7 +765,7 @@ load("link");
       }).then(function (out) {
         if (!out) return;
         setWtState("done_paid");
-        renderVerdict(out.data, url, txFromHeader(out.res));
+        renderVerdict(out.data, url, txFromHeader(out.res), centsOf(req2.amount));
       });
     }).catch(function (e) {
       if (isUserRejection(e)) showError("Signature cancelled in your wallet. No payment was made, nothing was charged.");
@@ -762,6 +773,8 @@ load("link");
       setWtState("incomplete");
     }).then(function () {
       busy = false;
+      checkBtn.textContent = checkLabel;
+      if (cardEl) cardEl.removeAttribute("aria-busy");
       quietBalance();
     });
   }
@@ -812,7 +825,7 @@ export function dashboardPage() {
 <div class="eyebrow">Live earnings &middot; Kite testnet</div>
 <h1>Dashboard</h1>
 <p class="lede" style="font-size:16px">Every paid verdict, as it happens. Payments by x402 on Kite testnet, reasoning by SERV.</p>
-<div class="refresh-row"><span><span class="dot"></span><b style="color:var(--green)">Live</b></span><span id="updated" role="status">Updated just now</span><button class="pause-btn" id="pause-btn" type="button" aria-pressed="false">Pause updates</button><a href="/stats">Raw stats JSON</a></div>
+<div class="refresh-row"><span><span class="dot" aria-hidden="true"></span><b style="color:var(--green)" id="live-label">Live</b></span><span id="updated" role="status">Updated just now</span><button class="pause-btn" id="pause-btn" type="button" aria-pressed="false">Pause updates</button><a href="/stats">Raw stats JSON</a></div>
 </div>
 
 <section style="padding-top:8px" aria-label="Key numbers">
@@ -863,9 +876,18 @@ function fmtDash(template, ctx) {
   if (ctx) for (var key in ctx) out = out.split("{" + key + "}").join(ctx[key] == null ? "" : ctx[key]);
   return out;
 }
+var LIVE_LABELS = { loading: "Loading", live: "Live", paused: "Paused", error: "Offline" };
+var LIVE_COLORS = { loading: "var(--muted)", live: "var(--green)", paused: "var(--muted)", error: "var(--red)" };
+function setLiveLabel(name) {
+  var b = document.getElementById("live-label");
+  if (!b) return;
+  b.textContent = LIVE_LABELS[name] || "Live";
+  b.style.color = LIVE_COLORS[name] || "var(--green)";
+}
 function setDashState(name, ctx) {
   dashState = name;
   document.body.setAttribute("data-dash-state", name);
+  setLiveLabel(name);
   var entry = (typeof DASH_STATES !== "undefined" && DASH_STATES[name]) || null;
   if (entry) document.getElementById("updated").textContent = fmtDash(entry.note, ctx);
 }
@@ -961,7 +983,7 @@ function renderRecent() {
     var meta = el("div", null, "vmeta");
     meta.appendChild(el("span", x.at ? new Date(x.at).toLocaleString() : "Date unknown"));
     meta.appendChild(el("span", x.kind + " check"));
-    meta.appendChild(el("span", x.payment_mode === "x402" ? x.paid_cents + "c paid" : "free, no payment"));
+    meta.appendChild(el("span", x.payment_mode === "x402" ? x.paid_cents + "c paid" : x.payment_mode === "x402_unsettled" ? "payment not settled, not charged" : "free, no payment"));
     if (x.model) meta.appendChild(el("span", "Model " + x.model));
     if (x.tx && /^[0-9a-fx]+$/i.test(x.tx)) {
       var txa = document.createElement("a");
@@ -1003,6 +1025,7 @@ function refresh() {
     if (!lastGoodAt) {
       dashState = "error";
       document.body.setAttribute("data-dash-state", "error");
+      setLiveLabel("error");
       document.getElementById("updated").textContent = "Couldn't load stats. Is the API awake?";
       return;
     }
