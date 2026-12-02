@@ -9,7 +9,10 @@ function getClient() {
   // minutes, which would leave a paid caller hanging that long on a
   // stalled reasoning call. 60s is enough for a normal verdict pass and
   // fails loudly instead of hanging the request.
-  client ??= new OpenAI({ baseURL: "https://inference-api.openserv.ai/v1", apiKey: config.serv.apiKey, timeout: 60000, fetch: globalThis.fetch });
+  // maxRetries: the client default (2) could run, and bill, one pass up to
+  // three times and hold a paid caller for 3 x 60 s per pass; one retry
+  // still rides out a transient 429/5xx.
+  client ??= new OpenAI({ baseURL: "https://inference-api.openserv.ai/v1", apiKey: config.serv.apiKey, timeout: 60000, maxRetries: 1, fetch: globalThis.fetch });
   return client;
 }
 
