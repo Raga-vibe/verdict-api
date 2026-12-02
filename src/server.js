@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import express from "express";
 import { config, PRICES, API_VERSION } from "./config.js";
 import { requirePayment, paymentTerms } from "./payment.js";
@@ -45,6 +48,9 @@ app.get("/", (req, res) => {
     openapi: "/openapi.json",
     dashboard: "/dashboard",
   };
+  // Same URL, two bodies chosen by Accept: tell caches so, or a shared
+  // cache could hand the HTML page to an API client (or JSON to a browser).
+  res.set("Vary", "Accept");
   if ((req.headers.accept || "").includes("text/html")) {
     // Landing page is global config only (prices, payee, network), so a
     // short shared-cache lifetime is safe; the JSON info below is uncached.
@@ -165,11 +171,49 @@ function openapiDoc() {
   };
 }
 
+// Input limits. Checked before any payment is asked for, so a caller is
+// never charged for a request that could not produce a real verdict.
+const MAX_URL_CHARS = 2048;
+const MAX_CLAIM_CHARS = 2000;
+const MAX_SOURCES = 3;
+export function httpUrlError(value, field) {
+  if (typeof value !== "string" || !/^https?:\/\//i.test(value)) return `${field} must start with http(s)://`;
+  if (value.length > MAX_URL_CHARS) return `${field} must be at most ${MAX_URL_CHARS} characters`;
+  let u;
+  try { u = new URL(value); } catch { return `${field} is not a valid URL`; }
+  if (!u.hostname) return `${field} is not a valid URL`;
+  return null;
+}
+export function validateClaim(b) {
+  if (typeof b.claim !== "string" || !b.claim.trim()) return "claim is required";
+  if (b.claim.length > MAX_CLAIM_CHARS) return `claim must be at most ${MAX_CLAIM_CHARS} characters`;
+  if (b.sources !== undefined) {
+    if (!Array.isArray(b.sources) || b.sources.some((s) => typeof s !== "string")) return "sources must be an array of URLs";
+    if (b.sources.length > MAX_SOURCES) return `sources can list at most ${MAX_SOURCES} URLs`;
+    for (const s of b.sources) { const e = httpUrlError(s, "each source"); if (e) return e; }
+  }
+  return null;
+}
+export function validateLink(b) {
+  return httpUrlError(b.url, "url");
+}
+export function validateToken(b) {
+  if (typeof b.address !== "string" || !b.address.trim()) return "address is required";
+  // EVM hex, Solana base58 and similar: letters, digits and a few separators.
+  if (!/^[A-Za-z0-9_.:-]{1,100}$/.test(b.address.trim())) return "address must be 1-100 letters, digits, or _ . : -";
+  if (b.chain !== undefined && (typeof b.chain !== "string" || !/^[A-Za-z0-9_-]{1,32}$/.test(b.chain))) return "chain must be a short chain id such as base, bsc, or solana";
+  return null;
+}
+
 function handler(kind, getEvidence, validate, base) {
   return [
     (req, res, next) => {
-      const err = validate(req.body || {});
-      return err ? apiError(res, 400, "VALIDATION_ERROR", err) : next();
+      // A JSON array or other non-object body has no fields to read.
+      if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) req.body = {};
+      const err = validate(req.body);
+      if (err) return apiError(res, 400, "VALIDATION_ERROR", err);
+      if (typeof req.body.address === "string") req.body.address = req.body.address.trim();
+      return next();
     },
     // SERV pre-check: runs after validation (a malformed request still
     // deserves its 400) and before any payment is requested, verified, or
@@ -201,20 +245,31 @@ function handler(kind, getEvidence, validate, base) {
             hasEvidence: fetched.hasEvidence !== false,
           });
         }
-        const receipt = logReceipt({ kind, input: req.body, verdict: result.verdict, confidence: result.confidence, summary: String(result.summary || "").slice(0, 280), reasons: (result.reasons || []).slice(0, 5).map((r) => ({ point: String(r?.point ?? "").slice(0, 500), quote: String(r?.quote ?? "").slice(0, 500) })), injection_detected: result.injection_detected, model: result.model, quotes_verified: result.checks.quotes_verified, stages: result.checks.stages, paid_cents: req.payment.amountCents, payment_mode: req.payment.mode, tx: req.payment.tx ?? null, ms: Date.now() - started });
-        // The x402 middleware settles only after the handler returns, so
-        // req.payment.tx is still null when the receipt is logged. Patch the
-        // receipt once the response is sent: by then the middleware has set
-        // the PAYMENT-RESPONSE header, which carries the settlement tx hash.
-        if (req.payment.mode === "x402") {
+        const paid = req.payment.mode === "x402";
+        // A paid receipt starts unsettled. The x402 middleware settles only
+        // after this handler returns, and a failed settlement turns the
+        // response into a 402 with no verdict, so earnings must not count
+        // this call until the settled response actually goes out.
+        const receipt = logReceipt({ kind, input: req.body, verdict: result.verdict, confidence: result.confidence, summary: String(result.summary || "").slice(0, 280), reasons: (result.reasons || []).slice(0, 5).map((r) => ({ point: String(r?.point ?? "").slice(0, 500), quote: String(r?.quote ?? "").slice(0, 500) })), injection_detected: result.injection_detected, model: result.model, quotes_verified: result.checks.quotes_verified, stages: result.checks.stages, paid_cents: req.payment.amountCents, payment_mode: req.payment.mode, tx: req.payment.tx ?? null, ...(paid ? { settled: false } : {}), ms: Date.now() - started });
+        // Patch the receipt once the response is sent: by then the
+        // middleware has set the PAYMENT-RESPONSE header, which carries the
+        // settlement tx hash, or replaced the body with a 402.
+        if (paid) {
           res.on("finish", () => {
             try {
+              if (res.statusCode >= 400) return updateReceipt(receipt, { settled: false, settle_status: res.statusCode });
+              let tx = null;
               const header = res.getHeader("PAYMENT-RESPONSE") || res.getHeader("X-PAYMENT-RESPONSE");
-              if (!header) return;
-              const settlement = JSON.parse(Buffer.from(String(header), "base64").toString("utf8"));
-              const tx = settlement?.transaction ?? settlement?.transactionHash ?? settlement?.txHash ?? null;
-              if (tx) updateReceipt(receipt, { tx });
-            } catch {}
+              if (header) {
+                try {
+                  const settlement = JSON.parse(Buffer.from(String(header), "base64").toString("utf8"));
+                  tx = settlement?.transaction ?? settlement?.transactionHash ?? settlement?.txHash ?? null;
+                } catch {}
+              }
+              updateReceipt(receipt, tx ? { settled: true, tx } : { settled: true });
+            } catch (e) {
+              console.error(`[receipts] could not update ${receipt}: ${e.message}`);
+            }
           });
         }
         res.json({ ...result, receipt });
@@ -237,23 +292,20 @@ function mountVerdictRoutes(base) {
     res.json(paymentTerms(req.params.kind, base));
   });
 
-  app.post(`${base}/verdict/claim`, ...handler("claim", (b) => claimEvidence(b.claim, b.sources || []), (b) => {
-    if (typeof b.claim !== "string" || !b.claim.trim()) return "claim is required";
-    if (b.sources !== undefined && (!Array.isArray(b.sources) || b.sources.some((s) => typeof s !== "string"))) return "sources must be an array of URLs";
-    return null;
-  }, base));
-  app.post(`${base}/verdict/link`, ...handler("link", (b) => linkEvidence(b.url), (b) => (typeof b.url !== "string" || !/^https?:\/\//.test(b.url) ? "url must start with http(s)://" : null), base));
-  app.post(`${base}/verdict/token`, ...handler("token", (b) => tokenEvidence(b.address, b.chain), (b) => {
-    if (typeof b.address !== "string" || !b.address.trim()) return "address is required";
-    if (b.chain !== undefined && typeof b.chain !== "string") return "chain must be a string";
-    return null;
-  }, base));
+  app.post(`${base}/verdict/claim`, ...handler("claim", (b) => claimEvidence(b.claim, b.sources || []), validateClaim, base));
+  app.post(`${base}/verdict/link`, ...handler("link", (b) => linkEvidence(b.url), validateLink, base));
+  app.post(`${base}/verdict/token`, ...handler("token", (b) => tokenEvidence(b.address, b.chain), validateToken, base));
 
-  // A GET on a POST-only verdict path is a 405, not a 404.
-  app.get(`${base}/verdict/:kind`, (req, res) => {
+  // Any other method on a POST-only verdict path is a 405, not a 404.
+  app.all(`${base}/verdict/:kind`, (req, res) => {
     if (!PRICES[req.params.kind]) return apiError(res, 404, "UNKNOWN_KIND", "unknown kind");
     res.set("Allow", "POST");
     return apiError(res, 405, "METHOD_NOT_ALLOWED", `Use POST ${base}/verdict/${req.params.kind} to request a verdict.`);
+  });
+  app.all(`${base}/verdict/:kind/terms`, (req, res) => {
+    if (!PRICES[req.params.kind]) return apiError(res, 404, "UNKNOWN_KIND", "unknown kind");
+    res.set("Allow", "GET, HEAD");
+    return apiError(res, 405, "METHOD_NOT_ALLOWED", `Use GET ${base}/verdict/${req.params.kind}/terms to read the terms.`);
   });
 }
 mountVerdictRoutes("");
@@ -287,19 +339,28 @@ app.get("/stats", (req, res) => {
   const byVerdict = {};
   const earnedByKind = {};
   let paidCalls = 0;
+  let earned = 0;
+  // Paid = x402 and not known to have failed settlement. Receipts written
+  // before the `settled` field existed have no such field and still count.
+  const isPaid = (x) => x.payment_mode === "x402" && x.settled !== false;
   for (const x of r) {
     byKind[x.kind] = (byKind[x.kind] || 0) + 1;
     byVerdict[x.verdict] = (byVerdict[x.verdict] || 0) + 1;
-    if (x.payment_mode === "x402") {
+    if (isPaid(x)) {
+      const cents = Number(x.paid_cents) || 0;
       paidCalls += 1;
-      earnedByKind[x.kind] = (earnedByKind[x.kind] || 0) + x.paid_cents;
+      earned += cents;
+      earnedByKind[x.kind] = (earnedByKind[x.kind] || 0) + cents;
     }
   }
   // Public shape only: the stored receipt keeps the raw caller request in
   // `input` and internal timing in `ms`, and neither leaves the server.
   // The dashboard needs a display label, so derive a truncated `subject`
   // from the same fields it used to read out of `input`.
-  const recent = r.slice().reverse().slice(offset, offset + limit).map((x) => {
+  // Newest first, without copying the whole receipt list on every call.
+  const page = [];
+  for (let i = r.length - 1 - offset; i >= 0 && page.length < limit; i--) page.push(r[i]);
+  const recent = page.map((x) => {
     const inp = x.input || {};
     const raw = inp.claim || inp.url || inp.address || `${x.kind} check`;
     return {
@@ -315,13 +376,21 @@ app.get("/stats", (req, res) => {
       quotes_verified: x.quotes_verified,
       stages: x.stages,
       paid_cents: x.paid_cents,
-      payment_mode: x.payment_mode,
+      payment_mode: x.payment_mode === "x402" && x.settled === false ? "x402_unsettled" : x.payment_mode,
       tx: x.tx,
       subject: String(raw).slice(0, 140),
     };
   });
-  res.json({ calls: r.length, paid_calls: paidCalls, earned_cents: r.reduce((s, x) => s + (x.payment_mode === "x402" ? x.paid_cents : 0), 0), by_kind: byKind, by_verdict: byVerdict, earned_by_kind: earnedByKind, limit, offset, total: r.length, recent });
+  res.json({ calls: r.length, paid_calls: paidCalls, earned_cents: earned, by_kind: byKind, by_verdict: byVerdict, earned_by_kind: earnedByKind, limit, offset, total: r.length, recent });
 });
+
+// Wrong method on a read-only path is a 405 with Allow, not a 404.
+for (const p of ["/", "/health", "/openapi.json", "/stats", "/dashboard"]) {
+  app.all(p, (req, res) => {
+    res.set("Allow", "GET, HEAD");
+    return apiError(res, 405, "METHOD_NOT_ALLOWED", `Use GET ${p}.`);
+  });
+}
 
 // Anything else is a JSON 404, never Express's HTML error page: this is
 // a JSON API first, and the only browser pages are / and /dashboard.
@@ -330,11 +399,25 @@ app.use((req, res) => apiError(res, 404, "NOT_FOUND", "Not found", { path: req.p
 // JSON errors for body-parse failures and anything the payment middleware
 // or a handler passes to next(error).
 app.use((err, req, res, next) => {
-  console.error(err);
   if (res.headersSent) return next(err);
   if (err?.type === "entity.parse.failed") return apiError(res, 400, "BAD_REQUEST", "Request body is not valid JSON");
   if (err?.type === "entity.too.large") return apiError(res, 413, "PAYLOAD_TOO_LARGE", "Request body is too large");
-  return apiError(res, err?.status || 500, "INTERNAL_ERROR", "Internal server error");
+  const status = Number.isInteger(err?.status) && err.status >= 400 && err.status < 600 ? err.status : 500;
+  // Client errors from the body parser (bad charset, aborted upload) are
+  // the caller's, not an internal failure: say so, and keep them out of
+  // the error log. Messages stay generic either way; no internals leak.
+  if (status < 500) return apiError(res, status, "BAD_REQUEST", "The request could not be read");
+  console.error(err);
+  return apiError(res, status, "INTERNAL_ERROR", "Internal server error");
 });
 
-app.listen(config.port, () => console.log(`Verdict API v${API_VERSION} on :${config.port} (payments ${config.payments.mode})`));
+export { app };
+
+// Listen only when run directly (node src/server.js / npm start), so tests
+// can import the app without opening a port.
+const isMain = (() => {
+  try { return Boolean(process.argv[1]) && fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; }
+})();
+if (isMain) {
+  app.listen(config.port, () => console.log(`Verdict API v${API_VERSION} on :${config.port} (payments ${config.payments.mode})`));
+}
