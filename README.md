@@ -153,7 +153,7 @@ Open `http://localhost:3000/` in a browser for the landing page (pricing, how it
 
 ```bash
 npm run fixtures   # terminal 1, serves tests/fixtures on :4000
-npm run dev        # terminal 2, PAYMENTS_MODE=off for a free run; sets ALLOW_PRIVATE_FETCH=1 so the server can reach the localhost fixtures
+npm run dev        # terminal 2, PAYMENTS_MODE=off for a free run; allows localhost fetches so the server can reach the fixtures (works on Windows too)
 npm run eval       # terminal 3, checks all 6 fixtures against POST /v1/verdict/link, prints expected vs actual
 npm run demo       # terminal 3, shopping agent: scam page refused, honest page proceeds, injected page refused
 npm test           # any terminal, no server needed: 49 unit tests, no network, no SERV credits

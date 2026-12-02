@@ -6,7 +6,7 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
-    "dev": "ALLOW_PRIVATE_FETCH=1 node --watch src/server.js",
+    "dev": "node --watch scripts/dev.js",
     "demo": "node demo/buyer.js",
     "fixtures": "node tests/serve.js",
     "eval": "node tests/eval.js",

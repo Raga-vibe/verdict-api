@@ -219,3 +219,17 @@ test("pipeline: safe on a link with evidence and verified quotes is kept", async
   const r = await runVerdict("link", ev, { rawHtml: "<p>Card payments, 30-day returns</p>", ask });
   assert.equal(r.verdict, "safe");
 });
+
+test("a quote wrapped in quotation marks still matches the page, an invented one still drops", async () => {
+  const { checkQuotes } = await import("../src/verdict.js");
+  const ev = "PAGE TEXT: Return unused items within 30 days for a refund. Pay by Visa.";
+  const { kept, dropped } = checkQuotes({ reasons: [
+    { point: "a", quote: "\"Return unused items within 30 days for a refund.\"" },
+    { point: "b", quote: "\u201CPay by Visa.\u201D" },
+    { point: "c", quote: "\"Free shipping worldwide\"" },
+    { point: "d", quote: "\"\"" },
+  ] }, ev);
+  assert.equal(kept.length, 2);
+  assert.equal(kept[0].quote, "Return unused items within 30 days for a refund.");
+  assert.equal(dropped.length, 2);
+});

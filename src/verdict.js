@@ -24,6 +24,9 @@ function parse(text) {
 
 export const norm = (s) => String(s).toLowerCase().replace(/\s+/g, " ").trim();
 
+const WRAP = /^[\s"'\u201C\u201D\u2018\u2019\u00AB\u00BB`]+|[\s"'\u201C\u201D\u2018\u2019\u00AB\u00BB`]+$/g;
+export const unwrapQuote = (q) => String(q).replace(WRAP, "");
+
 // Code check: SERV must not invent evidence. Drop reasons whose quote is not in the evidence.
 export function checkQuotes(result, evidence) {
   const ev = norm(evidence);
@@ -34,7 +37,13 @@ export function checkQuotes(result, evidence) {
   // is not iterable at all). Anything but an array is no usable evidence.
   const reasons = Array.isArray(result?.reasons) ? result.reasons : [];
   for (const r of reasons) {
-    if (r?.quote && ev.includes(norm(r.quote))) kept.push(r);
+    if (!r?.quote) { dropped.push(r); continue; }
+    if (ev.includes(norm(r.quote))) { kept.push(r); continue; }
+    // Models often wrap a quote in quotation marks ("...") that are not on
+    // the page. Strip one layer of wrapping marks and match again; the
+    // words themselves must still appear in the evidence exactly.
+    const bare = unwrapQuote(r.quote);
+    if (bare !== r.quote && bare.length > 0 && ev.includes(norm(bare))) kept.push({ ...r, quote: bare });
     else dropped.push(r);
   }
   return { kept, dropped };
