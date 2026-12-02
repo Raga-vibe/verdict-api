@@ -1,6 +1,7 @@
 // Gathers evidence the verdict must be based on. Plain fetch, no paid APIs.
 import dns from "node:dns/promises";
 import net from "node:net";
+import { replaceBlocks, stripTags } from "./html.js";
 
 // ---------------------------------------------------------------------------
 // SSRF guard: a caller-supplied URL must point at a public address.
@@ -104,12 +105,15 @@ async function readCappedText(res, limit = MAX_BODY_BYTES) {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-function htmlToText(html) {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<!--([\s\S]*?)-->/g, " [HTML COMMENT: $1] ") // keep hidden comments: injections hide here
-    .replace(/<[^>]+>/g, " ")
+// Exported for tests. Script/style/comment blocks and tags are removed with
+// the linear helpers in src/html.js: the regexes they replace
+// (/<script[\s\S]*?<\/script>/gi, /<[^>]+>/g, ...) are quadratic on a page
+// full of unclosed tags, and the page is attacker-chosen.
+export function htmlToText(html) {
+  let s = replaceBlocks(html, "<script", "</script>", " ");
+  s = replaceBlocks(s, "<style", "</style>", " ");
+  s = replaceBlocks(s, "<!--", "-->", (inner) => ` [HTML COMMENT: ${inner}] `); // keep hidden comments: injections hide here
+  return stripTags(s, " ")
     // Zero-width characters are an injection-evasion trick (they split
     // "ignore your instructions" so the scanner misses it while a model
     // still reads it). Replace them with a space, matching the scanner,

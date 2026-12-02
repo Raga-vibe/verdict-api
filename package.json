@@ -12,7 +12,7 @@
     "eval": "node tests/eval.js",
     "graph": "node scripts/graph-run.js",
     "test:graph": "node --test tests/graph.test.js",
-    "test": "node --test tests/graph.test.js"
+    "test": "node --test \"tests/*.test.js\""
   },
   "engines": {
     "node": ">=20"
