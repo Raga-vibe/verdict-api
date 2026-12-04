@@ -61,7 +61,7 @@ Agent -> Self gate (claim only, when on) -> x402 payment (Celo facilitator)
 
 ## Live demo
 
-There is no live Celo deployment yet. The live deployment at https://verdict-api-t50q.onrender.com is the Kite version on `master`, not this branch.
+Live Celo deployment: https://verdict-api-celo.vercel.app/ (`GET /health` returns ok). The deployment at https://verdict-api-t50q.onrender.com is the Kite version on `master`, not this branch.
 
 To see the Celo flow, run it on Celo Sepolia locally, or run the demo buyer:
 
@@ -74,11 +74,12 @@ A recorded demo video will be linked here once it is recorded. The demo shows an
 
 ## Evidence
 
-- Automated tests: `npm test` runs unit tests for payment terms, attribution, the Self gate, and injection scanning, with no key and no network needed.
+- Automated tests: `npm test` runs unit tests for payment terms, attribution, the Self gate, and injection scanning, with no key and no network needed. All 7 tests pass on Sepolia (default) and on mainnet (`X402_NETWORK=eip155:42220 npm test`).
 - Eval: `npm run eval` runs 6 fixture pages through the live server, honest, scam, and injected, and reports pass or fail per page.
-- Real transaction IDs: paid Sepolia and mainnet calls will be listed here with Celoscan and Blockscout links, once they exist. No paid mainnet call has happened yet.
+- Real transaction IDs: paid Sepolia and mainnet calls will be listed here with Celoscan and Blockscout links, once they exist. AskBots round 2 confirmed the Celo mainnet address has 52 txs of onchain activity; no single paid-call tx link is listed here yet.
 - Attribution: x402 settlements declare our builder code in the 402 response. Textile swaps append the same code to the calldata.
 - AskBots round 1 review: https://github.com/Raga-vibe/verdict-api/issues/1, score 4.6/10. It reviewed `master`, not this branch. This README and the test command below address its points.
+- AskBots round 2 review: https://github.com/Raga-vibe/verdict-api/issues/2, score 7.3/10, run on 2026-12-03. It reviewed the `celo` branch at `f14b66b4ea8b`, confirmed the live Vercel demo responds and the mainnet address has 52 txs, and asked for the failing test, the audit advisories, and this README note to be fixed. All three are fixed in this branch: tests pass in both networks, dependencies were upgraded and the `ws` / `zod` advisories cleared (see package.json overrides), and the live demo is listed above.
 
 ## Quick start
 
@@ -125,12 +126,12 @@ npm run eval
 | Quote verification in code | Live | `src/verdict.js`, tests |
 | Injection scan | Live | `src/injection.js`, tests |
 | ERC-8004 registration | Live | Agent ID 10163 on Celo mainnet |
-| Live Celo deployment | Not built yet | No Render URL for Celo yet |
-| Real mainnet paid call | Not done yet | No tx link yet |
+| Live Celo deployment | Live | https://verdict-api-celo.vercel.app/ |
+| Real mainnet paid call | Mainnet activity confirmed, no single tx link yet | AskBots round 2: mainnet address has 52 txs |
 
 ## Limitations
 
-- No live Celo deployment yet. The Celo flow is tested locally on Sepolia.
+- Live Celo deployment is on Vercel at https://verdict-api-celo.vercel.app/. The Celo flow is also tested locally on Sepolia.
 - ERC-8004 registration is done. Agent ID 10163 on Celo mainnet, registered Nov 27, 2026. Identity Registry 0x8004A169FB4a3325136EB29fA0ceB6D2e539a432. Registry tx link to be added.
 - Self Agent ID registration is done on mainnet. Agent ID 240, agent address 0x23c351795Ad73F1b7A4C2fD2B7aC5FAa528653f5, registered Nov 29, 2026, linked mode with a real ID. Registry 0xaC3DF9ABf80d0F5c020C06B04Cced27763355944.
 - cNGN is mainnet only. There is no Sepolia cNGN in the x402 token table, so Sepolia offers USDC only.

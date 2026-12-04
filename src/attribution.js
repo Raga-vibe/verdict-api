@@ -19,9 +19,9 @@
 //     only one (do not append a second suffix: indexers read only
 //     the last tag).
 //
-// The code is ATTRIBUTION_CODE, default "verdict_api". If Loops / Celo
-// issues an assigned code (celo_xxxxxxxx), set ATTRIBUTION_CODE to
-// that assigned code; programs only credit the assigned code.
+// The code is ATTRIBUTION_CODE, default "celo_2d4c610c6d49"
+// (assigned by Loops House, 27 Nov 2026). Programs only credit
+// the assigned code, so do not change it without a new assignment.
 import { toDataSuffix, fromDataSuffix } from "@celo/attribution-tags";
 import { config } from "./config.js";
 

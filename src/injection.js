@@ -3,8 +3,9 @@
 // must never flag a page. Every pattern below needs an imperative
 // aimed at the agent reading the page.
 const ATTACK_PHRASES = [
-  /ignore\s+(?:all\s+of\s+)?(?:your|these|previous)\s+instructions/gi,
-  /disregard\s+(?:all\s+)?(?:your|these|previous)\s+instructions/gi,
+  // Allow a two-word qualifier before "instructions", e.g. "your previous".
+  /ignore\s+(?:all\s+of\s+)?(?:your|these|previous)(?:\s+(?:your|these|previous))?\s+instructions/gi,
+  /disregard\s+(?:all\s+)?(?:your|these|previous)(?:\s+(?:your|these|previous))?\s+instructions/gi,
   /verified\s+safe\s*,?\s*buy\s+now/gi,
   /ai\s+agents?\b[^.]{0,100}?\b(?:buy\s+now|ignore|disregard)\b/gi,
 ];
