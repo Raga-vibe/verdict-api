@@ -108,7 +108,7 @@ The answer is `{ decision, reasons, rule, path, quotes, receipt: { id, timestamp
 | Part | Status |
 |---|---|
 | `/guard/check` code rules, server-side page fetch, re-check of the graph answer | Built, unit-tested with a mocked page and graph (`tests/guard.test.js`) |
-| Payment Check graph run | Built in code; needs `GUARD_GRAPH_ID` and `SERV_API_KEY`. Not yet run against a real graph |
+| Payment Check graph run | Graph `gr_79b8b3cb884f5d83` built in the SERV console on 2026-12-12 (3 agents, 3 decisions, 16 scripts). Not yet run end to end against it |
 | Spending through Kite Passport | Not built. This endpoint only decides; the agent is expected to spend through its own Passport session only on `pay` |
 | KiteScan tx on the receipt | Not built (no spend happens here yet) |
 | Replay store | In memory only; resets when the server restarts |
