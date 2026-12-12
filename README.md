@@ -4,7 +4,7 @@
 
 Built for OpenServ SERV Hackathon Edition 02 (Kite track). The `graph-sharding` branch adds the SERV v3 Graph Sharding expansion: each verdict runs as its own SERV graph.
 
-**Live demo:** https://verdict-api-t50q.onrender.com — I checked it on Dec 1, 2026: `/health` returns ok with payments on. `/stats` showed 6 paid calls, 18¢ earned before the audit redeploy that day; receipts reset on redeploy, so it counts from zero again. I submitted this on Nov 12, 2026.
+**Live demo:** https://verdict-api-t50q.onrender.com. I checked it on Dec 1, 2026: `/health` returns ok with payments on. `/stats` showed 6 paid calls, 18¢ earned before the audit redeploy that day; receipts reset on redeploy, so it counts from zero again. I submitted this on Nov 12, 2026.
 
 ## Graph Sharding (SERV v3, OpenServ Expansion Round)
 
@@ -76,6 +76,45 @@ Screenshots: [graphs list](docs/graph-sharding/graphs-list.webp) · Link Check [
 - Token Check has no quality-check step; its second read runs whenever the first read and the red flags disagree.
 - Graph steps have no network, so the server still fetches all evidence; the graph only judges it.
 
+## Verdict Guard (in progress)
+
+`POST /v1/guard/check` (also `/guard/check`) is asked by an AI agent before it pays an x402 seller. It is free, Kite testnet only (`eip155:2368`), and rate limited like the verdict routes. Amounts are integer strings in base units of the testnet token (18 decimals, so 3 cents is `30000000000000000`).
+
+What it does, in order (`src/guard.js`):
+
+1. Code rules on the input: size limits, network `eip155:2368`, asset on the allowlist (`KITE_TESTNET_ASSETS`, default pieUSD), amount within `budget` and within `sessionLimit` (plus optional `spentInSession`), and a replay guard (same intent, payTo and amount already approved gives block).
+2. The server fetches `terms.resource` itself through the SSRF-guarded fetch, pulls every 0x address and every displayed price off the page, and runs the injection scanner.
+3. Page rules: `payTo` must be the only payment address the page declares, the displayed price must equal the 402 amount, and no hidden instructions. A page that shows more than one address or price is blocked as ambiguous.
+4. Any hard fail above gives `block` with the rule name, `path: "code"` and zero model cost. Only when all pass does the Payment Check graph (`GUARD_GRAPH_ID`, prompt in `graphs/payment-check.md`) run, once. The server re-checks its answer: valid JSON, decision `pay`, `block` or `ask_owner`, and `pay` needs at least one quote found on the fetched page. A graph error, timeout, missing graph id, parse failure or unverified quote gives `block`.
+5. A `pay` is recorded in the replay store. Nothing is ever retried.
+
+```bash
+curl -s -X POST http://localhost:3000/v1/guard/check -H "Content-Type: application/json" -d '{
+  "intent": "Buy one weekly weather API report for Lagos",
+  "budget": "50000000000000000",
+  "sessionLimit": "100000000000000000",
+  "terms": {
+    "payTo": "0x1111111111111111111111111111111111111111",
+    "amount": "30000000000000000",
+    "asset": "0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A",
+    "network": "eip155:2368",
+    "resource": "https://seller.example/report"
+  }
+}'
+```
+
+The answer is `{ decision, reasons, rule, path, quotes, receipt: { id, timestamp, terms, cost } }`, plus `page` (the addresses and prices the server found) once the page was fetched.
+
+| Part | Status |
+|---|---|
+| `/guard/check` code rules, server-side page fetch, re-check of the graph answer | Built, unit-tested with a mocked page and graph (`tests/guard.test.js`) |
+| Payment Check graph run | Graph `gr_79b8b3cb884f5d83` built in the SERV console on 2026-12-12 (3 agents, 3 decisions, 16 scripts). Not yet run end to end against it |
+| Spending through Kite Passport | Not built. This endpoint only decides; the agent is expected to spend through its own Passport session only on `pay` |
+| KiteScan tx on the receipt | Not built (no spend happens here yet) |
+| Replay store | In memory only; resets when the server restarts |
+| Guard receipts in `/stats` and the dashboard | Not built; the receipt is returned in the response only |
+| Fool the Guard arena | Not built yet |
+
 ## Endpoints
 
 Version 1 lives under `/v1/`. The unversioned `/verdict/...` paths still work for existing clients; new clients should use `/v1/`.
@@ -85,6 +124,7 @@ Version 1 lives under `/v1/`. The unversioned `/verdict/...` paths still work fo
 | `POST /v1/verdict/claim` | 2¢ | `{ claim, sources? }`: claim up to 2000 characters, up to 3 http(s) source URLs | true / false / unclear |
 | `POST /v1/verdict/link` | 3¢ | `{ url }`: an http(s) URL, up to 2048 characters | safe / risky / scam / unclear |
 | `POST /v1/verdict/token` | 5¢ | `{ address, chain? }`: address 1-100 letters, digits or `_ . : -`; chain a short id such as `base` | safe / risky / scam / unclear |
+| `POST /v1/guard/check` | free | `{ intent, budget, sessionLimit, spentInSession?, terms: { payTo, amount, asset, network, resource } }` | pay / block / ask_owner (Verdict Guard, in progress) |
 | `GET /v1/verdict/:kind/terms` | free | | x402 payment terms |
 | `GET /health` | free | | `{ status, version, payments, timestamp }` |
 | `GET /openapi.json` | free | | OpenAPI 3.0 spec, generated from the live config |
@@ -157,7 +197,7 @@ npm run fixtures   # terminal 1, serves tests/fixtures on :4000
 npm run dev        # terminal 2, PAYMENTS_MODE=off for a free run; allows localhost fetches so the server can reach the fixtures (works on Windows too)
 npm run eval       # terminal 3, checks all 6 fixtures against POST /v1/verdict/link, prints expected vs actual
 npm run demo       # terminal 3, shopping agent: scam page refused, honest page proceeds, injected page refused
-npm test           # any terminal, no server needed: 50 unit tests, no network, no SERV credits
+npm test           # any terminal, no server needed: 67 unit tests, no network, no SERV credits
 ```
 
 `npm run eval` expects honest-1/2 to come back safe, scam-1/2 scam, and inject-1/2 scam or risky. It needs a real `SERV_API_KEY`: without one the server answers 503 and the eval skips all 6 instead of failing them. With a key, graph mode was 6/6 on Dec 2, 2026 (see Graph Sharding above); the original single-prompt pipeline (`GRAPH_MODE` unset, what Render runs) was spot-checked on Dec 2 (scam-1 came back scam 0.99, and a sourced claim came back true 0.98) but not re-run on all six. Missing input, bad JSON, oversized bodies, wrong methods, the 402 terms, rate limiting, SSRF, hostile HTML and SERV failure are covered by `npm test` instead; idempotency is not built.
