@@ -27,31 +27,48 @@ if (config.payments.mode === "off" && (process.env.NODE_ENV === "production" || 
 // Abuse guard: one caller must not be able to hammer SERV at the
 // project's expense, paid or not. In-memory per-IP bucket, 30 verdict
 // calls a minute. Generous on purpose: the eval makes 6 calls and the
-// demo 3, all from one IP. Behind Render, the last X-Forwarded-For entry
-// is the client Render saw (Render appends it); the first entry is
-// client-controlled and can be spoofed to dodge the limit, so it is
-// never the key.
+// demo 3, all from one IP.
+//
+// X-Forwarded-For is trusted only behind a proxy that appends to it:
+// on Render (RENDER is set automatically) or with TRUST_PROXY=1. There
+// the last entry is the client the proxy saw; the first is
+// client-controlled. Without a proxy the whole header is client-written,
+// and keying on it let a caller send a new fake IP per request and skip
+// the limit entirely, so the socket address is used instead.
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX = 30;
+const RATE_LIMIT_MAX_KEYS = 10_000;
+const TRUST_PROXY = process.env.TRUST_PROXY === "1" || Boolean(process.env.RENDER);
 const rateLimitBuckets = new Map();
-function clientIp(req) {
+export function clientIp(req, trustProxy = TRUST_PROXY) {
   const forwarded = req.headers["x-forwarded-for"];
-  if (typeof forwarded === "string" && forwarded.trim()) {
+  if (trustProxy && typeof forwarded === "string" && forwarded.trim()) {
     const parts = forwarded.split(",").map((p) => p.trim()).filter(Boolean);
     if (parts.length) return parts[parts.length - 1];
   }
   return req.socket?.remoteAddress || "unknown";
 }
-function rateLimitExceeded(req, res) {
+function sweepBuckets(now) {
+  for (const [key, value] of rateLimitBuckets) if (now >= value.resetAt) rateLimitBuckets.delete(key);
+}
+// Expired buckets are dropped every window, so the map holds at most the
+// callers seen in the last minute; unref() keeps it from holding the
+// process open.
+setInterval(() => sweepBuckets(Date.now()), RATE_LIMIT_WINDOW_MS).unref();
+export function rateLimitExceeded(req, res) {
   const ip = clientIp(req);
   const now = Date.now();
   let bucket = rateLimitBuckets.get(ip);
   if (!bucket || now >= bucket.resetAt) {
-    bucket = { count: 0, resetAt: now + RATE_LIMIT_WINDOW_MS };
-    rateLimitBuckets.set(ip, bucket);
-    if (rateLimitBuckets.size > 5000) {
-      for (const [key, value] of rateLimitBuckets) if (now >= value.resetAt) rateLimitBuckets.delete(key);
+    if (rateLimitBuckets.size >= RATE_LIMIT_MAX_KEYS) {
+      sweepBuckets(now);
+      // Still full of live callers: drop the oldest entry (Map keeps
+      // insertion order) rather than grow without bound.
+      if (rateLimitBuckets.size >= RATE_LIMIT_MAX_KEYS) rateLimitBuckets.delete(rateLimitBuckets.keys().next().value);
     }
+    bucket = { count: 0, resetAt: now + RATE_LIMIT_WINDOW_MS };
+    rateLimitBuckets.delete(ip);
+    rateLimitBuckets.set(ip, bucket);
   }
   bucket.count += 1;
   if (bucket.count > RATE_LIMIT_MAX) {
@@ -186,7 +203,11 @@ export function requirePayment(kind, base = "") {
     // do next. The body is the same x402 terms object the
     // payment-required header carries, plus the standard error envelope,
     // so x402 clients and demo/buyer.js keep working exactly as before.
-    const signature = req.headers["payment-signature"] || req.headers["x-payment-signature"];
+    // Same two headers the x402 middleware reads (PAYMENT-SIGNATURE, or the
+    // v1 X-PAYMENT). The old check also accepted X-PAYMENT-SIGNATURE, which
+    // the middleware ignores, so such a call was answered "verification
+    // failed" although nothing was ever verified.
+    const signature = req.headers["payment-signature"] || req.headers["x-payment"];
     if (!signature) {
       const terms = paymentTerms(kind, base);
       const encoded = Buffer.from(JSON.stringify(terms)).toString("base64");

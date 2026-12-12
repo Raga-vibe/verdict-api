@@ -142,22 +142,30 @@ export function serviceUnavailableBody() {
 export const VERDICT_STAGES = {
   fetching_evidence: "Evidence gathered for this kind: page text, sources, or DexScreener data.",
   scanning: "Link only: hidden instruction-like text scanned in the page HTML.",
+  graph_run: "Graph path: the kind's SERV v3 graph ran (its own step trace is in checks.graph.stages).",
+  graph_fallback: "Graph path: the graph call failed, timed out, or returned unusable output, so the original single-prompt pipeline ran instead.",
+  fallback_failed: "Graph path: the fallback pipeline also failed, so the verdict is unclear with zero confidence.",
+  second_opinion: "Graph path: the graph said risky with no concrete red flag (no injection on a link, an empty red_flags list on a token), so the original pipeline re-judged the same evidence; its answer is used only when it is firm and quote-backed.",
   serv_first: "First SERV Reasoning pass.",
   serv_retry: "Hard SERV model retry: the first answer was unparseable or below 0.6 confidence.",
   checking_quotes: "Every quoted reason checked word for word against the evidence, in code.",
   injection_override: "Hidden instruction-like text was found, so a safe or unclear verdict was pushed to risky.",
-  no_evidence_override: "No verified reason survived, so the verdict was pushed to unclear.",
+  no_evidence_override: "No verified reason survived, or nothing could be gathered (page fetch failed, no source fetched, no trading pairs) and the verdict was favorable, so the verdict was pushed to unclear.",
   done: "Verdict returned.",
 };
 
 export const VERDICT_STAGE_ORDER = [
   "fetching_evidence",
   "scanning",
+  "graph_run",
+  "graph_fallback",
   "serv_first",
   "serv_retry",
   "checking_quotes",
   "injection_override",
   "no_evidence_override",
+  "second_opinion",
+  "fallback_failed",
   "done",
 ];
 

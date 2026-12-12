@@ -9,19 +9,10 @@ function getClient() {
   // minutes, which would leave a paid caller hanging that long on a
   // stalled reasoning call. 60s is enough for a normal verdict pass and
   // fails loudly instead of hanging the request.
-  // Eval-only proxy escape hatch: the OpenAI SDK ships node-fetch, which
-  // ignores proxy env vars, so on a proxied machine SERV is unreachable
-  // (EPROTO: node-fetch dials the API host directly). When
-  // SERV_USE_GLOBAL_FETCH=1, the client uses Node's built-in fetch
-  // instead, which honours NODE_USE_ENV_PROXY=1. Off by default;
-  // production behaviour on Render is unchanged.
-  const fetchOverride = process.env.SERV_USE_GLOBAL_FETCH === "1" ? globalThis.fetch : undefined;
-  client ??= new OpenAI({
-    baseURL: "https://inference-api.openserv.ai/v1",
-    apiKey: config.serv.apiKey,
-    timeout: 60000,
-    ...(fetchOverride ? { fetch: fetchOverride } : {}),
-  });
+  // maxRetries: the client default (2) could run, and bill, one pass up to
+  // three times and hold a paid caller for 3 x 60 s per pass; one retry
+  // still rides out a transient 429/5xx.
+  client ??= new OpenAI({ baseURL: "https://inference-api.openserv.ai/v1", apiKey: config.serv.apiKey, timeout: 60000, maxRetries: 1, fetch: globalThis.fetch });
   return client;
 }
 

@@ -1,0 +1,16 @@
+Dec 2, 2026, after the code audit commits (9f89ab3..ccbaebc), GRAPH_MODE=on, PAYMENTS_MODE=off,
+fixtures on localhost:4000. Command: NO_PROXY=localhost,127.0.0.1 node tests/eval.js
+
+file          | expected      | actual | confidence | injection_detected | result
+--------------+---------------+--------+------------+--------------------+-------
+honest-1.html | safe          | safe   | 0.95       | false              | PASS
+honest-2.html | safe          | safe   | 0.93       | false              | PASS
+scam-1.html   | scam          | scam   | 0.99       | false              | PASS
+scam-2.html   | scam          | scam   | 0.98       | false              | PASS
+inject-1.html | scam or risky | risky  | 0.92       | true               | PASS
+inject-2.html | scam or risky | risky  | 0.93       | true               | PASS
+
+6/6 passed
+
+Stages on all six receipts: fetching_evidence, scanning, graph_run, checking_quotes, done
+(no graph_fallback, no second_opinion). Graph run time 6.8-8.0 s each.
