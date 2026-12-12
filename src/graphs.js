@@ -48,7 +48,9 @@ export function graphIdFor(kind) {
 }
 
 // The real graph call. Returns the raw output text and the run id.
-async function callGraph(graphId, input) {
+// Exported so Verdict Guard (src/guard.js) reuses the same client: one
+// attempt, no retries.
+export async function callGraph(graphId, input) {
   const { data: response, response: raw } = await getClient()
     .responses.create({ model: graphId, instructions: JSON.stringify(input) })
     .withResponse();

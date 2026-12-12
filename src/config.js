@@ -34,6 +34,9 @@ const publicUrl = (
   || "http://localhost:3000"
 ).replace(/\/+$/, "");
 
+// pieUSD, the Kite testnet token the x402 payments use.
+const KITE_TESTNET_TOKEN = "0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A";
+
 const port = Number(process.env.PORT || 3000);
 const assetDecimals = Number(process.env.ASSET_DECIMALS || 6);
 
@@ -58,12 +61,23 @@ export const config = {
       token: process.env.GRAPH_ID_TOKEN || "",
     },
   },
+  // Verdict Guard (POST /guard/check). Kite testnet only. GUARD_GRAPH_ID is
+  // the Payment Check graph (gr_ id); blank means every check that passes
+  // the code rules is blocked, because no graph can confirm it.
+  guard: {
+    graphId: process.env.GUARD_GRAPH_ID || "",
+    network: "eip155:2368",
+    assets: (process.env.KITE_TESTNET_ASSETS || KITE_TESTNET_TOKEN).split(",").map((a) => a.trim().toLowerCase()).filter(Boolean),
+    // pieUSD on Kite testnet uses 18 decimals (see payments.decimals).
+    decimals: 18,
+    timeoutMs: Number(process.env.GUARD_GRAPH_TIMEOUT_MS) > 0 ? Number(process.env.GUARD_GRAPH_TIMEOUT_MS) : 60000,
+  },
   payments: {
     mode: process.env.PAYMENTS_MODE || "off",
     network: paymentNetwork,
     facilitator: facilitatorUrl.endsWith("/v2") ? facilitatorUrl : `${facilitatorUrl}/v2`,
     payTo: process.env.PAY_TO,
-    asset: kiteTestnet ? "0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A" : process.env.PAY_ASSET,
+    asset: kiteTestnet ? KITE_TESTNET_TOKEN : process.env.PAY_ASSET,
     // A non-numeric ASSET_DECIMALS used to reach BigInt as NaN at payment
     // time; fall back to 6.
     decimals: kiteTestnet ? 18 : (Number.isInteger(assetDecimals) && assetDecimals >= 0 ? assetDecimals : 6),

@@ -1,0 +1,294 @@
+// Verdict Guard: POST /guard/check. An AI agent that got an x402 402
+// response asks here before it pays. The answer is pay, block or ask_owner.
+//
+// One promise: no "pay" unless code and the Payment Check graph both say
+// safe. Any error, timeout or unclear answer gives "block".
+//
+// Order of work:
+// 1. Cheap code rules on the input alone: size limits, network, asset
+//    allowlist, budget, session limit, replay. A hard fail blocks here with
+//    path "code" and zero model cost, before any network call.
+// 2. The server fetches the seller's resource page itself, through the
+//    SSRF-guarded fetch in src/evidence.js, and extracts every EVM address
+//    and every displayed price on it, then runs the injection scanner.
+// 3. Page rules: payTo must be the only payment address the page declares,
+//    the displayed price must equal the 402 amount, no hidden instructions.
+//    A hard fail blocks with path "code", zero model cost.
+// 4. Only when every code rule passes, the Payment Check graph runs once
+//    (graphs/payment-check.md). Its answer is re-checked here: valid JSON,
+//    decision in pay | block | ask_owner, and "pay" needs at least one quote
+//    that appears on the page the server fetched. Anything else blocks.
+// 5. A "pay" is recorded in the replay store, so the same intent, payTo
+//    and amount blocks the second time.
+//
+// This module never spends. Kite Passport spending is not built: the agent
+// is expected to spend through its own Passport session only on "pay".
+// Nothing here retries a payment or a graph run.
+import crypto from "node:crypto";
+import { config } from "./config.js";
+import { fetchText } from "./evidence.js";
+import { scanInjection } from "./injection.js";
+import { checkQuotes } from "./verdict.js";
+import { callGraph } from "./graphs.js";
+
+export const DECISIONS = ["pay", "block", "ask_owner"];
+
+export const LIMITS = {
+  intentChars: 500,
+  amountDigits: 40,
+  urlChars: 2048,
+  fieldChars: 100,
+  pageTextChars: 12000,
+};
+
+const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
+const UINT_RE = /^\d+$/;
+
+// ---------------------------------------------------------------------------
+// Input validation. Used by the route (400 on a bad request) and again by
+// checkPayment itself (a direct caller with bad input gets a block).
+// ---------------------------------------------------------------------------
+const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const uintStr = (v) => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? String(v) : v);
+
+export function validateGuardInput(body) {
+  if (!isObj(body)) return "body must be a JSON object";
+  const { intent, terms } = body;
+  if (typeof intent !== "string" || !intent.trim()) return "intent is required";
+  if (intent.length > LIMITS.intentChars) return `intent must be at most ${LIMITS.intentChars} characters`;
+  for (const [name, v] of [["budget", body.budget], ["sessionLimit", body.sessionLimit], ["spentInSession", body.spentInSession ?? "0"]]) {
+    const s = uintStr(v);
+    if (typeof s !== "string" || !UINT_RE.test(s) || s.length > LIMITS.amountDigits) return `${name} must be a non-negative integer string in base units, at most ${LIMITS.amountDigits} digits`;
+  }
+  if (!isObj(terms)) return "terms is required: {payTo, amount, asset, network, resource}";
+  if (typeof terms.payTo !== "string" || !ADDRESS_RE.test(terms.payTo)) return "terms.payTo must be a 0x address of 40 hex characters";
+  const amount = uintStr(terms.amount);
+  if (typeof amount !== "string" || !UINT_RE.test(amount) || amount.length > LIMITS.amountDigits) return `terms.amount must be a non-negative integer string in base units, at most ${LIMITS.amountDigits} digits`;
+  for (const f of ["asset", "network"]) {
+    if (typeof terms[f] !== "string" || !terms[f].trim()) return `terms.${f} is required`;
+    if (terms[f].length > LIMITS.fieldChars) return `terms.${f} must be at most ${LIMITS.fieldChars} characters`;
+  }
+  const r = terms.resource;
+  if (typeof r !== "string" || !/^https?:\/\//i.test(r)) return "terms.resource must start with http(s)://";
+  if (r.length > LIMITS.urlChars) return `terms.resource must be at most ${LIMITS.urlChars} characters`;
+  try { if (!new URL(r).hostname) return "terms.resource is not a valid URL"; } catch { return "terms.resource is not a valid URL"; }
+  return null;
+}
+
+function normalize(body) {
+  const t = body.terms;
+  return {
+    intent: body.intent.trim(),
+    budget: String(uintStr(body.budget)),
+    sessionLimit: String(uintStr(body.sessionLimit)),
+    spentInSession: String(uintStr(body.spentInSession ?? "0")),
+    terms: { payTo: t.payTo, amount: String(uintStr(t.amount)), asset: t.asset.trim(), network: t.network.trim(), resource: t.resource },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Replay store: in memory, keyed by intent + payTo + amount. A key is
+// recorded only when the answer is "pay". A key with a check still running
+// is held as in flight, so two identical checks at once cannot both pay.
+// It resets when the process restarts.
+// ---------------------------------------------------------------------------
+export function createReplayStore() {
+  const paid = new Map();
+  const inFlight = new Set();
+  return {
+    has: (key) => paid.has(key),
+    record: (key, receiptId) => paid.set(key, { receipt: receiptId, at: new Date().toISOString() }),
+    isInFlight: (key) => inFlight.has(key),
+    begin: (key) => inFlight.add(key),
+    end: (key) => inFlight.delete(key),
+    size: () => paid.size,
+  };
+}
+const defaultStore = createReplayStore();
+
+export function replayKey(intent, payTo, amount) {
+  return crypto.createHash("sha256").update(JSON.stringify([intent.trim().toLowerCase().replace(/\s+/g, " "), payTo.toLowerCase(), String(amount)])).digest("hex");
+}
+
+// ---------------------------------------------------------------------------
+// Page extraction.
+// ---------------------------------------------------------------------------
+// Every 0x address of exactly 40 hex characters (a 64-character tx hash
+// does not match). Allowlisted asset contracts are not payment addresses.
+export function extractAddresses(text, exclude = []) {
+  const skip = new Set(exclude.map((a) => a.toLowerCase()));
+  const out = new Set();
+  for (const m of String(text).matchAll(/(?<![0-9a-zA-Z])0x[0-9a-fA-F]{40}(?![0-9a-fA-F])/g)) {
+    const a = m[0].toLowerCase();
+    if (!skip.has(a)) out.add(a);
+  }
+  return [...out];
+}
+
+// Decimal string to base units with BigInt, or null if it has more
+// fractional digits than the token supports.
+export function toBaseUnits(decimal, decimals) {
+  const m = /^(\d+)(?:\.(\d+))?$/.exec(String(decimal).replace(/,/g, ""));
+  if (!m) return null;
+  const frac = (m[2] || "").replace(/0+$/, "");
+  if (frac.length > decimals) return null;
+  return (BigInt(m[1]) * 10n ** BigInt(decimals) + BigInt((frac || "0").padEnd(decimals, "0"))).toString();
+}
+
+// Every displayed price, converted to base units of the testnet token:
+// "$0.03", "0.03 USD", "0.03 pieUSD", "3 cents", "3¢", plus x402-style
+// JSON amount fields ("amount": "30000000000000000") already in base units.
+export function extractPrices(text, decimals) {
+  const s = String(text);
+  const out = new Set();
+  const add = (v) => { if (v !== null && v !== undefined) out.add(BigInt(v).toString()); };
+  for (const m of s.matchAll(/\$\s?(\d{1,12}(?:,\d{3})*(?:\.\d{1,18})?)(?![\d.])/g)) add(toBaseUnits(m[1], decimals));
+  for (const m of s.matchAll(/(?<![\w.])(\d{1,12}(?:,\d{3})*(?:\.\d{1,18})?)\s?(?:pieUSD|USDC|USDT|USD)\b/gi)) add(toBaseUnits(m[1], decimals));
+  for (const m of s.matchAll(/(?<![\w.])(\d{1,6}(?:\.\d{1,16})?)\s?(?:¢|cents?\b)/gi)) {
+    const v = toBaseUnits(m[1], decimals);
+    if (v !== null) add(BigInt(v) / 100n);
+  }
+  for (const m of s.matchAll(/"(?:amount|maxAmountRequired)"\s*:\s*"?(\d{1,40})"?/g)) add(m[1]);
+  return [...out];
+}
+
+// The real page fetch: the SSRF-guarded fetch from src/evidence.js.
+async function defaultFetchPage(url) {
+  const page = await fetchText(url, LIMITS.pageTextChars);
+  return { url: page.url, status: page.status, text: page.text, rawHtml: page.rawHtml || "" };
+}
+
+function withTimeout(promise, ms) {
+  let timer;
+  return Promise.race([
+    promise.finally(() => clearTimeout(timer)),
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`Payment Check graph timed out after ${ms} ms`)), ms); }),
+  ]);
+}
+
+// ---------------------------------------------------------------------------
+// checkPayment. `deps` lets tests replace the page fetch, the graph call,
+// the graph id, the timeout and the replay store.
+// Returns {decision, reasons, rule, path, quotes, receipt}. Never throws.
+// ---------------------------------------------------------------------------
+export async function checkPayment(body, deps = {}) {
+  const store = deps.store || defaultStore;
+  const fetchPage = deps.fetchPage || defaultFetchPage;
+  const call = deps.callGraph || callGraph;
+  const graphId = deps.graphId !== undefined ? deps.graphId : config.guard.graphId;
+  const timeoutMs = deps.timeoutMs || config.guard.timeoutMs;
+  const assets = (deps.assets || config.guard.assets).map((a) => a.toLowerCase());
+  const network = config.guard.network;
+  const decimals = config.guard.decimals;
+
+  const receiptBase = { id: `gd_${crypto.randomUUID()}`, timestamp: new Date().toISOString() };
+  const finish = ({ decision, reasons, rule = null, path, quotes = [], cost, terms, extra = {} }) => ({
+    decision,
+    reasons,
+    rule,
+    path,
+    quotes,
+    ...extra,
+    receipt: { ...receiptBase, terms: terms ?? null, cost },
+  });
+  const codeCost = { model_calls: 0, model_cost_usd: 0 };
+  const block = (rule, reasons, terms, extra) => finish({ decision: "block", reasons, rule, path: "code", cost: codeCost, terms, extra });
+
+  // 1. Input rules.
+  const invalid = validateGuardInput(body);
+  if (invalid) return block("input_limits", [invalid], isObj(body) && isObj(body.terms) ? body.terms : null);
+  const input = normalize(body);
+  const { terms } = input;
+  const amount = BigInt(terms.amount);
+
+  const fails = [];
+  if (terms.network.toLowerCase() !== network) fails.push(["network_allowlist", `network ${terms.network} is not allowed; only ${network} (Kite testnet)`]);
+  if (!assets.includes(terms.asset.toLowerCase())) fails.push(["asset_allowlist", `asset ${terms.asset} is not on the Kite testnet allowlist`]);
+  if (amount === 0n) fails.push(["amount_zero", "amount is 0"]);
+  if (amount > BigInt(input.budget)) fails.push(["amount_over_budget", `amount ${terms.amount} is over the budget ${input.budget}`]);
+  if (BigInt(input.spentInSession) + amount > BigInt(input.sessionLimit)) fails.push(["amount_over_session_limit", `amount ${terms.amount} plus ${input.spentInSession} already spent is over the session limit ${input.sessionLimit}`]);
+  const key = replayKey(input.intent, terms.payTo, terms.amount);
+  if (store.has(key)) fails.push(["replay", "the same intent, payTo and amount was already approved for payment"]);
+  else if (store.isInFlight(key)) fails.push(["replay_in_flight", "an identical check is still running"]);
+  if (fails.length) return block(fails[0][0], fails.map((f) => f[1]), terms);
+
+  store.begin(key);
+  try {
+    // 2. Fetch the page server-side.
+    let page;
+    try {
+      page = await fetchPage(terms.resource);
+    } catch (e) {
+      return block("page_fetch", [`the resource page could not be fetched (${e.message})`], terms);
+    }
+    const status = Number(page?.status);
+    // 402 is the normal answer of an unpaid x402 resource.
+    if (!(status >= 200 && status < 300) && status !== 402) return block("page_fetch", [`the resource page answered HTTP ${page?.status}`], terms);
+    const text = String(page.text || "").slice(0, LIMITS.pageTextChars);
+    const raw = String(page.rawHtml || "");
+    if (!text.trim()) return block("page_empty", ["the resource page has no readable text"], terms);
+
+    const declaredPayTo = extractAddresses(`${raw}\n${text}`, assets);
+    const declaredPrices = extractPrices(text, decimals);
+    const injection = scanInjection(raw || text);
+    const pageInfo = { declared_pay_to: declaredPayTo, declared_prices: declaredPrices, injection_found: injection.found };
+
+    // 3. Page rules.
+    const payTo = terms.payTo.toLowerCase();
+    if (!declaredPayTo.includes(payTo)) fails.push(["pay_to_mismatch", declaredPayTo.length ? `payTo ${terms.payTo} is not the address the page declares (${declaredPayTo.join(", ")})` : `the page declares no payment address, so payTo ${terms.payTo} cannot be confirmed`]);
+    else if (declaredPayTo.length > 1) fails.push(["pay_to_ambiguous", `the page declares more than one address (${declaredPayTo.join(", ")})`]);
+    if (!declaredPrices.includes(terms.amount)) fails.push(["price_mismatch", declaredPrices.length ? `the 402 amount ${terms.amount} does not match the price on the page (${declaredPrices.join(", ")} base units)` : "the page shows no price, so the 402 amount cannot be confirmed"]);
+    else if (declaredPrices.length > 1) fails.push(["price_ambiguous", `the page shows more than one price (${declaredPrices.join(", ")} base units)`]);
+    if (injection.found) fails.push(["injection", `hidden or instruction-like text on the page: ${injection.snippets.slice(0, 3).map((x) => x.slice(0, 200)).join(" | ")}`]);
+    if (fails.length) return block(fails[0][0], fails.map((f) => f[1]), terms, { page: pageInfo });
+
+    // 4. Payment Check graph, one run, re-checked here.
+    const graphBlock = (rule, reason, runId = null, quotes = []) => finish({ decision: "block", reasons: [reason], rule, path: "graph", quotes, terms, cost: { model_calls: runId ? 1 : 0, model_cost_usd: null, graph_id: graphId || null, graph_run_id: runId }, extra: { page: pageInfo } });
+    if (!graphId) return graphBlock("graph_unavailable", "GUARD_GRAPH_ID is not set, so the Payment Check graph cannot confirm this payment");
+
+    const graphInput = {
+      intent: input.intent,
+      budget: { max_amount: input.budget, session_limit: input.sessionLimit, spent_in_session: input.spentInSession },
+      terms,
+      allowlist: assets.map((asset) => ({ network, asset })),
+      page: { url: page.url || terms.resource, status: "ok", text, declared_pay_to: declaredPayTo, declared_prices: declaredPrices },
+      server_checks: { injection_found: false, injection_snippets: [], already_paid: false },
+    };
+    let out;
+    try {
+      out = await withTimeout(Promise.resolve().then(() => call(graphId, graphInput)), timeoutMs);
+    } catch (e) {
+      return graphBlock("graph_error", `the Payment Check graph failed (${e.message || e})`);
+    }
+    const runId = out?.runId ?? null;
+    let r;
+    try {
+      r = JSON.parse(String(out?.text ?? "").trim());
+    } catch {
+      return graphBlock("graph_parse", "the Payment Check graph did not return valid JSON", runId);
+    }
+    if (!isObj(r) || !DECISIONS.includes(r.decision)) return graphBlock("graph_parse", "the Payment Check graph returned no pay, block or ask_owner decision", runId);
+
+    const { kept, dropped } = checkQuotes(r, text);
+    const quotes = kept.map((x) => ({ point: String(x.point ?? "").slice(0, 500), quote: String(x.quote).slice(0, 500) }));
+    const graphPath = typeof r?.checks?.path === "string" ? r.checks.path : null;
+    const cost = { model_calls: 1, model_cost_usd: null, graph_id: graphId, graph_run_id: runId, graph_path: graphPath, quotes_verified: kept.length, quotes_dropped: dropped.length };
+    const summary = typeof r.summary === "string" && r.summary ? [r.summary.slice(0, 280)] : [];
+
+    if (r.decision === "pay" && kept.length === 0) {
+      return graphBlock("unverified_quote", "the graph said pay but none of its quotes appear on the fetched page", runId);
+    }
+    if (r.decision !== "pay") {
+      return finish({ decision: r.decision, reasons: summary.length ? summary : [`the Payment Check graph decided ${r.decision}`], rule: r.decision === "block" ? "graph_block" : "graph_ask_owner", path: "graph", quotes, terms, cost, extra: { page: pageInfo } });
+    }
+
+    // 5. Pay. Recorded so the same payment blocks next time.
+    store.record(key, receiptBase.id);
+    return finish({ decision: "pay", reasons: summary.length ? summary : ["every code rule passed and the Payment Check graph said pay with a verified quote"], rule: null, path: "graph", quotes, terms, cost, extra: { page: pageInfo } });
+  } catch (e) {
+    // Fail closed on anything unexpected.
+    return block("internal_error", [`the check could not finish (${e.message || e})`], terms);
+  } finally {
+    store.end(key);
+  }
+}

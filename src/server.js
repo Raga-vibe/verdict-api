@@ -3,7 +3,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import { config, PRICES, API_VERSION } from "./config.js";
-import { requirePayment, paymentTerms } from "./payment.js";
+import { requirePayment, paymentTerms, rateLimitExceeded } from "./payment.js";
+import { checkPayment, validateGuardInput } from "./guard.js";
 import { isServConfigured } from "./serv.js";
 import { serviceUnavailableBody, servState } from "./states.js";
 import { linkEvidence, claimEvidence, tokenEvidence } from "./evidence.js";
@@ -138,6 +139,19 @@ function openapiDoc() {
       404: { description: "Unknown kind", content: { "application/json": { schema: errorSchema } } },
     },
   });
+  const guardOp = {
+    summary: "Verdict Guard: should the agent pay this x402 402? Free, Kite testnet only, in progress",
+    description: "Send the 402 terms, the intent, the budget and the session limit (base units). The server fetches the resource page itself, runs code rules (budget, session limit, network eip155:2368, asset allowlist, payTo and price match the page, injection scan, replay), and only if all pass runs the Payment Check graph and re-checks its quotes. Any error, timeout or unverified quote gives block. This endpoint never spends.",
+    requestBody: {
+      required: true,
+      content: { "application/json": { schema: { type: "object", required: ["intent", "budget", "sessionLimit", "terms"], properties: { intent: { type: "string", maxLength: 500 }, budget: { type: "string", pattern: "^\\d{1,40}$" }, sessionLimit: { type: "string", pattern: "^\\d{1,40}$" }, spentInSession: { type: "string", pattern: "^\\d{1,40}$" }, terms: { type: "object", required: ["payTo", "amount", "asset", "network", "resource"], properties: { payTo: { type: "string" }, amount: { type: "string" }, asset: { type: "string" }, network: { type: "string" }, resource: { type: "string", format: "uri" } } } } } } },
+    },
+    responses: {
+      200: { description: "Decision with a receipt", content: { "application/json": { schema: { type: "object", properties: { decision: { type: "string", enum: ["pay", "block", "ask_owner"] }, reasons: { type: "array", items: { type: "string" } }, rule: { type: "string", nullable: true }, path: { type: "string", enum: ["code", "graph"] }, quotes: { type: "array" }, receipt: { type: "object" } } } } } },
+      400: { description: "Validation error", content: { "application/json": { schema: errorSchema } } },
+      429: { description: "Rate limited", content: { "application/json": { schema: errorSchema } } },
+    },
+  };
   return {
     openapi: "3.0.3",
     info: {
@@ -167,6 +181,8 @@ function openapiDoc() {
           },
         },
       },
+      "/guard/check": { post: guardOp },
+      "/v1/guard/check": { post: guardOp },
       "/dashboard": { get: { summary: "HTML earnings dashboard", responses: { 200: { description: "Dashboard page" } } } },
     },
     components: { schemas: { VerdictResponse: verdictSchema, ErrorEnvelope: errorSchema } },
@@ -312,6 +328,33 @@ function mountVerdictRoutes(base) {
 }
 mountVerdictRoutes("");
 mountVerdictRoutes("/v1");
+
+// Verdict Guard (src/guard.js): free, no x402 paywall, Kite testnet only.
+// An agent sends the 402 terms it received, its intent and its limits, and
+// gets pay, block or ask_owner with a receipt. This route never spends:
+// the agent pays through its own Kite Passport session only on "pay"
+// (Passport spending is not built in this repo). Rate limited like the
+// verdict routes, because a check that passes the code rules runs a graph.
+function mountGuardRoutes(base) {
+  app.post(`${base}/guard/check`, async (req, res) => {
+    if (rateLimitExceeded(req, res)) return;
+    const err = validateGuardInput(req.body);
+    if (err) return apiError(res, 400, "VALIDATION_ERROR", err);
+    try {
+      res.set("Cache-Control", "no-store");
+      res.json(await checkPayment(req.body));
+    } catch (e) {
+      console.error(e);
+      apiError(res, 500, "GUARD_FAILED", "guard check failed; treat this as block");
+    }
+  });
+  app.all(`${base}/guard/check`, (req, res) => {
+    res.set("Allow", "POST");
+    return apiError(res, 405, "METHOD_NOT_ALLOWED", `Use POST ${base}/guard/check.`);
+  });
+}
+mountGuardRoutes("");
+mountGuardRoutes("/v1");
 
 // Earnings dashboard (see src/pages.js). Polls /stats every 5 seconds.
 // Tx links go to the Kite testnet explorer.
