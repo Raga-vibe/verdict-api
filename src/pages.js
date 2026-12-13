@@ -841,6 +841,11 @@ export function dashboardPage() {
 <div class="panel"><h3>Verdict mix</h3><p class="hint">Scam and risky are the calls that stopped a bad spend.</p><div id="by-verdict">Loading...</div></div>
 </div>
 
+<div class="panels">
+<div class="panel"><h3>Verdict Guard: checks by path</h3><p class="hint" id="guard-share">Share settled by code with zero model cost: -</p><div id="guard-paths">Loading...</div><p class="hint">In memory since the last restart. Code means a code rule decided with no model call. Read and hard read reached the Payment Check graph; SERV does not report a per-run cost, so graph cost is shown as model calls.</p></div>
+<div class="panel"><h3>Fool the Guard arena</h3><p class="hint">Testnet pot only. Payouts are manual, not built.</p><div id="arena-sum">Loading...</div><p class="hint"><a href="/arena/leaderboard">Leaderboard JSON</a></p></div>
+</div>
+
 <h2 style="margin-top:32px">Recent verdicts</h2>
 <p class="sub">Newest first, with the reason SERV gave. Transaction links open on the Kite testnet explorer.</p>
 <div class="filters" role="group" aria-label="Filter verdicts">
@@ -1015,6 +1020,15 @@ function refresh() {
     document.getElementById("kpi-scam-sub").textContent = (bv.risky || 0) + " risky flagged";
     bars(document.getElementById("by-kind"), s.by_kind || {}, { claim: "#f59e0b", link: "#60a5fa", token: "#22c55e" });
     bars(document.getElementById("by-verdict"), bv, { safe: "#22c55e", "true": "#22c55e", risky: "#fbbf24", scam: "#ef4444", "false": "#ef4444", unclear: "#94a3b8" });
+    var nz = function (o) { var out = {}; Object.keys(o).forEach(function (k) { if (o[k]) out[k] = o[k]; }); return out; };
+    var g = s.guard || null;
+    if (g) {
+      document.getElementById("guard-share").textContent = "Share settled by code with zero model cost: " + (g.share_settled_by_code === null ? "no checks yet" : Math.round(g.share_settled_by_code * 100) + "% of " + g.checks + " checks");
+      var bp = g.by_path || {};
+      bars(document.getElementById("guard-paths"), nz({ code: (bp.code || {}).checks || 0, read: (bp.read || {}).checks || 0, hard_read: (bp.hard_read || {}).checks || 0 }), { code: "#22c55e", read: "#60a5fa", hard_read: "#f59e0b" });
+      var a = g.arena || {};
+      bars(document.getElementById("arena-sum"), nz({ caught: a.traps_caught || 0, won: a.traps_won || 0 }), { caught: "#22c55e", won: "#ef4444" });
+    }
     setDashState("live", { time: lastGoodAt.toLocaleTimeString() });
     recentData = s.recent || [];
     renderRecent();

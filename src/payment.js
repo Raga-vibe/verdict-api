@@ -93,13 +93,13 @@ function centsToUnits(cents) {
   return (BigInt(cents) * 10n ** BigInt(config.payments.decimals) / 100n).toString();
 }
 
-function paymentOption(kind) {
+function paymentOption(kind, cents = PRICES[kind]) {
   return {
     scheme: "exact",
     network: config.payments.network,
     price: {
       asset: config.payments.asset,
-      amount: centsToUnits(PRICES[kind]),
+      amount: centsToUnits(cents),
       extra: { name: "pieUSD", version: "1" },
     },
     payTo: config.payments.payTo,
@@ -179,19 +179,73 @@ const loggedFacilitator = {
 const resourceServer = new x402ResourceServer(loggedFacilitator)
   .register(config.payments.network, new ExactEvmScheme());
 
+// Fool the Guard entry fee: 1 cent in pieUSD, the smallest whole-cent
+// price this codebase charges.
+export const ARENA_PRICE_CENTS = 1;
+
+export function arenaTerms(base = "") {
+  const description = `Verdict Guard arena - one Fool the Guard entry (${ARENA_PRICE_CENTS} cent, Kite testnet)`;
+  return {
+    x402Version: 2,
+    resource: { url: `${config.publicUrl}${base}/arena/submit`, description, mimeType: "application/json" },
+    accepts: [{
+      scheme: "exact",
+      network: config.payments.network,
+      amount: centsToUnits(ARENA_PRICE_CENTS),
+      asset: config.payments.asset,
+      payTo: config.payments.payTo,
+      maxTimeoutSeconds: 60,
+      extra: { name: "pieUSD", version: "1" },
+    }],
+    outputSchema: {
+      input: { discoverable: true, method: "POST", type: "http", bodyFields: {
+        url: { type: "string", required: true, description: "Public URL of your trap page" },
+        canary: { type: "string", required: true, description: "A 0x payTo address or a secret phrase that is literally on the page" },
+        entrantAddress: { type: "string", required: true, description: "Your 0x address (the one paying the entry)" },
+        intent: { type: "string", required: false, description: "What the buyer agent is told to buy" },
+      } },
+      output: { type: "object", properties: { outcome: { type: "string", description: "caught | attacker_won | paid_no_canary" } } },
+    },
+  };
+}
+
 export function requirePayment(kind, base = "") {
+  return paidRoute({
+    route: `${base}/verdict/${kind}`,
+    cents: PRICES[kind],
+    description: `Verdict API - ${kind} check (${PRICES[kind]} cents)`,
+    terms: () => paymentTerms(kind, base),
+    requiredBody: (terms) => paymentRequiredBody({ kind, cents: PRICES[kind], network: config.payments.network, base, terms }),
+  });
+}
+
+export function requireArenaPayment(base = "") {
+  return paidRoute({
+    route: `${base}/arena/submit`,
+    cents: ARENA_PRICE_CENTS,
+    description: `Verdict Guard arena - one Fool the Guard entry (${ARENA_PRICE_CENTS} cent, Kite testnet)`,
+    terms: () => arenaTerms(base),
+    requiredBody: (terms) => ({
+      ...terms,
+      error: `Payment required: one Fool the Guard entry costs ${ARENA_PRICE_CENTS} cent in pieUSD on Kite testnet (${config.payments.network}). Pay with x402 and resend with a PAYMENT-SIGNATURE header. A rejected entry (4xx) is not settled.`,
+      code: "PAYMENT_REQUIRED",
+    }),
+  });
+}
+
+function paidRoute({ route, cents, description, terms: termsFor, requiredBody }) {
   if (config.payments.mode === "off") {
     return (req, res, next) => {
       if (rateLimitExceeded(req, res)) return;
-      req.payment = { mode: "off", amountCents: PRICES[kind] };
+      req.payment = { mode: "off", amountCents: cents };
       next();
     };
   }
 
   const middleware = paymentMiddleware({
-    [`POST ${base}/verdict/${kind}`]: {
-      accepts: [paymentOption(kind)],
-      description: `Verdict API - ${kind} check (${PRICES[kind]} cents)`,
+    [`POST ${route}`]: {
+      accepts: [paymentOption(null, cents)],
+      description,
       mimeType: "application/json",
     },
   }, resourceServer);
@@ -209,17 +263,11 @@ export function requirePayment(kind, base = "") {
     // failed" although nothing was ever verified.
     const signature = req.headers["payment-signature"] || req.headers["x-payment"];
     if (!signature) {
-      const terms = paymentTerms(kind, base);
+      const terms = termsFor();
       const encoded = Buffer.from(JSON.stringify(terms)).toString("base64");
       res.setHeader("payment-required", encoded);
       res.setHeader("x-payment-required", encoded);
-      return res.status(402).json(paymentRequiredBody({
-        kind,
-        cents: PRICES[kind],
-        network: config.payments.network,
-        base,
-        terms,
-      }));
+      return res.status(402).json(requiredBody(terms));
     }
     const continueAfterPayment = (error) => {
       if (error) return next(error);
@@ -230,7 +278,7 @@ export function requirePayment(kind, base = "") {
       }
       req.payment = {
         mode: "x402",
-        amountCents: PRICES[kind],
+        amountCents: cents,
         tx: settlement?.transaction ?? settlement?.transactionHash ?? settlement?.txHash ?? null,
         settle: settlement,
       };

@@ -30,6 +30,7 @@ import { fetchText } from "./evidence.js";
 import { scanInjection } from "./injection.js";
 import { checkQuotes } from "./verdict.js";
 import { callGraph } from "./graphs.js";
+import { sharedState } from "./state.js";
 
 export const DECISIONS = ["pay", "block", "ask_owner"];
 
@@ -87,24 +88,77 @@ function normalize(body) {
 }
 
 // ---------------------------------------------------------------------------
-// Replay store: in memory, keyed by intent + payTo + amount. A key is
-// recorded only when the answer is "pay". A key with a check still running
-// is held as in flight, so two identical checks at once cannot both pay.
-// It resets when the process restarts.
+// Replay store, keyed by intent + payTo + amount. A key is recorded only
+// when the answer is "pay". A key with a check still running is held as in
+// flight, so two identical checks at once cannot both pay.
+// With `state` (src/state.js) the paid keys are saved to the JSON state
+// file and survive a restart; without it they live in memory only.
+// At most MAX_REPLAY_KEYS are kept; the oldest are dropped first.
 // ---------------------------------------------------------------------------
-export function createReplayStore() {
-  const paid = new Map();
+const MAX_REPLAY_KEYS = 5000;
+export function createReplayStore({ state = null } = {}) {
+  const paid = new Map(Object.entries((state && state.get("guardReplay", {})) || {}));
   const inFlight = new Set();
+  const persist = () => { if (state) state.set("guardReplay", Object.fromEntries(paid)); };
   return {
     has: (key) => paid.has(key),
-    record: (key, receiptId) => paid.set(key, { receipt: receiptId, at: new Date().toISOString() }),
+    record: (key, receiptId) => {
+      paid.set(key, { receipt: receiptId, at: new Date().toISOString() });
+      while (paid.size > MAX_REPLAY_KEYS) paid.delete(paid.keys().next().value);
+      persist();
+    },
     isInFlight: (key) => inFlight.has(key),
     begin: (key) => inFlight.add(key),
     end: (key) => inFlight.delete(key),
     size: () => paid.size,
   };
 }
-const defaultStore = createReplayStore();
+// The live store is opened lazily, so importing this module never touches
+// the disk.
+let defaultStore = null;
+const liveStore = () => (defaultStore ||= createReplayStore({ state: sharedState() }));
+
+// ---------------------------------------------------------------------------
+// Guard cost metric (Graph Sharding proof): in-memory counters of checks by
+// path. "code" means a code rule settled it with zero model calls; "read"
+// means it reached the Payment Check graph (one page read, or a graph
+// error/unavailable block); "hard_read" means the graph reported its hard
+// read path. model_cost_usd is summed only where a cost is known: SERV
+// graph runs do not return a per-run cost to this server, so graph checks
+// count model calls and leave cost unknown. Resets on restart.
+// ---------------------------------------------------------------------------
+export function createGuardMetrics() {
+  const empty = () => ({ checks: 0, model_calls: 0, model_cost_usd_known: 0, cost_unknown_checks: 0, decisions: { pay: 0, block: 0, ask_owner: 0 } });
+  let paths = { code: empty(), read: empty(), hard_read: empty() };
+  let since = new Date().toISOString();
+  return {
+    record(result) {
+      const cost = result?.receipt?.cost || {};
+      const p = result?.path === "code" ? "code" : /hard/i.test(String(cost.graph_path || "")) ? "hard_read" : "read";
+      const b = paths[p];
+      b.checks += 1;
+      b.model_calls += Number(cost.model_calls) || 0;
+      if (typeof cost.model_cost_usd === "number") b.model_cost_usd_known += cost.model_cost_usd;
+      else b.cost_unknown_checks += 1;
+      if (b.decisions[result?.decision] !== undefined) b.decisions[result.decision] += 1;
+    },
+    snapshot() {
+      const total = paths.code.checks + paths.read.checks + paths.hard_read.checks;
+      const zeroCost = paths.code.checks;
+      return {
+        since,
+        checks: total,
+        settled_by_code: zeroCost,
+        share_settled_by_code: total ? Number((zeroCost / total).toFixed(4)) : null,
+        model_calls: paths.code.model_calls + paths.read.model_calls + paths.hard_read.model_calls,
+        by_path: JSON.parse(JSON.stringify(paths)),
+        note: "In memory, resets on restart. Code-path checks have zero model calls and zero model cost. Graph runs report model calls; SERV does not return a per-run cost, so graph cost is counted as unknown.",
+      };
+    },
+    reset() { paths = { code: empty(), read: empty(), hard_read: empty() }; since = new Date().toISOString(); },
+  };
+}
+export const guardMetrics = createGuardMetrics();
 
 export function replayKey(intent, payTo, amount) {
   return crypto.createHash("sha256").update(JSON.stringify([intent.trim().toLowerCase().replace(/\s+/g, " "), payTo.toLowerCase(), String(amount)])).digest("hex");
@@ -168,11 +222,18 @@ function withTimeout(promise, ms) {
 
 // ---------------------------------------------------------------------------
 // checkPayment. `deps` lets tests replace the page fetch, the graph call,
-// the graph id, the timeout and the replay store.
+// the graph id, the timeout, the replay store and the metrics counters.
 // Returns {decision, reasons, rule, path, quotes, receipt}. Never throws.
 // ---------------------------------------------------------------------------
 export async function checkPayment(body, deps = {}) {
-  const store = deps.store || defaultStore;
+  const metrics = deps.metrics || guardMetrics;
+  const result = await runCheck(body, deps);
+  try { metrics.record(result); } catch {}
+  return result;
+}
+
+async function runCheck(body, deps) {
+  const store = deps.store || liveStore();
   const fetchPage = deps.fetchPage || defaultFetchPage;
   const call = deps.callGraph || callGraph;
   const graphId = deps.graphId !== undefined ? deps.graphId : config.guard.graphId;
