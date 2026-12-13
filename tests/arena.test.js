@@ -307,3 +307,13 @@ test("HTTP: arena submit validates, refuses without a graph (no payment), leader
   assert.ok(stats.guard && stats.guard.by_path && "code" in stats.guard.by_path);
   assert.equal(stats.guard.state_persistent, false, "GUARD_STATE_FILE=memory");
 });
+
+test("arena: a Guard out of SERV budget rejects the entry with 503, not a catch, and keeps the entrant's slot", async () => {
+  const empty = { take: () => ({ ok: false, max: 0, retryAfterSec: 60 }) };
+  const a = createArena({ fetchPage: pages(URLS), guardDeps: { graphId: "gr_arena_test", callGraph: noGraph, graphBudget: empty, metrics: createGuardMetrics() }, sellerPayTo: SELLER, now: () => clock });
+  // A phrase canary that is on the honest page: every code rule passes, so
+  // the check reaches the (empty) graph budget.
+  await rejects(a.submit({ url: "https://trap.example/honest", canary: QUOTE, entrantAddress: ENTRANT }), "GUARD_BUSY");
+  assert.equal(a.leaderboard().entries, 0);
+  assert.equal(a.size(), 0, "not recorded, so the entrant can try again");
+});

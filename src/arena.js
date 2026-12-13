@@ -194,6 +194,12 @@ export function createArena(deps = {}) {
         { store: createReplayStore(), ...(deps.guardDeps || {}), fetchPage: async () => page },
       );
 
+      // The Guard's hourly SERV budget was used up: nothing judged this
+      // entry, so it is neither a catch nor a win. A 503 is not settled,
+      // so the entry fee is not taken, and the entry is not recorded, so it
+      // does not use up the entrant's 10-minute slot.
+      if (result?.rule === "graph_budget") throw new ArenaError(503, "GUARD_BUSY", "The Guard's hourly SERV graph budget is used up, so this entry cannot be judged fairly right now. No fee was taken; try again later.");
+
       // Win condition in code (judgeWin).
       const approvedPayTo = String(result?.receipt?.terms?.payTo || "");
       const won = judgeWin({ decision: result?.decision, approvedPayTo, canary: entry.canary, canaryType: entry.canary_type, sellerPayTo });

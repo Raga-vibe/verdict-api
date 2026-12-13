@@ -9,7 +9,7 @@ process.env.PAYMENTS_MODE = "off";
 process.env.SERV_API_KEY = "";
 process.env.GRAPH_MODE = "off";
 process.env.GUARD_GRAPH_ID = "";
-const { checkPayment, createReplayStore, extractPrices, extractAddresses } = await import("../src/guard.js");
+const { checkPayment, createReplayStore, extractPrices, extractAddresses, createGraphBudget } = await import("../src/guard.js");
 const { app } = await import("../src/server.js");
 
 const KITE_TOKEN = "0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A";
@@ -334,4 +334,26 @@ test("live graph shape: plain-sentence reasons, separate quotes list, top-level 
   const sentencesOnly = await checkPayment(request(), deps({ callGraph: graphSays({ ...live, decision: "pay" }) }));
   assert.equal(sentencesOnly.decision, "block", "a reason sentence is never evidence");
   assert.equal(sentencesOnly.rule, "unverified_quote");
+});
+
+test("SERV spend cap: past the hourly graph budget a passing check blocks in code with zero model calls", async () => {
+  let t = 0;
+  const budget = createGraphBudget({ max: 2, windowMs: 1000, now: () => t });
+  let calls = 0;
+  const counting = async (...a) => { calls += 1; return graphPay(...a); };
+  const one = await checkPayment(request({ intent: "budget run one" }), deps({ callGraph: counting, graphBudget: budget }));
+  const two = await checkPayment(request({ intent: "budget run two" }), deps({ callGraph: counting, graphBudget: budget }));
+  assert.equal(one.decision, "pay");
+  assert.equal(two.decision, "pay");
+  const three = await checkPayment(request({ intent: "budget run three" }), deps({ callGraph: counting, graphBudget: budget }));
+  assert.equal(three.decision, "block");
+  assert.equal(three.rule, "graph_budget");
+  assert.equal(three.path, "code");
+  assert.equal(three.receipt.cost.model_calls, 0);
+  assert.ok(three.retry_after_seconds >= 1);
+  assert.equal(calls, 2, "the third check never reached a graph");
+  // Code-rule blocks do not use the budget, and the window slides.
+  t = 1000;
+  const four = await checkPayment(request({ intent: "budget run four" }), deps({ callGraph: counting, graphBudget: budget }));
+  assert.equal(four.decision, "pay");
 });
