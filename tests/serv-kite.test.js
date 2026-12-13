@@ -115,6 +115,8 @@ for (const verdict of ["risky", "scam", "unclear"]) {
     assert.equal(r.rule, "link_check_block");
     assert.equal(r.serv_graphs[1].ok, false);
     assert.match(r.reasons[0], new RegExp(`said ${verdict}`));
+    assert.ok(r.reasons.some((x) => /^Payment Check graph \(pay\): /.test(x)), "the Payment Check graph's own reasons are kept");
+    assert.equal(r.serv_graphs[1].summary, "A plain seller page.");
     // A blocked check is not recorded for replay: the next one runs again.
     const again = await checkPayment(request(), d);
     assert.notEqual(again.rule, "replay");

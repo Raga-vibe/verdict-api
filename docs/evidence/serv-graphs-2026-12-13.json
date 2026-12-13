@@ -2,7 +2,7 @@
   "what": "Multi-graph Verdict Guard: Payment Check, Link Check and Token Check SERV graphs run in parallel after every code rule passes. Real SERV graph runs from the serv-kite branch code (checkPayment in src/guard.js) on 2026-12-13, run from the build sandbox against the live SERV API. No secrets: graph ids, run ids and payTo addresses are public; the SERV key is never written here.",
   "date": "2026-12-13 (Africa/Lagos, UTC+01:00)",
   "branch": "serv-kite",
-  "cost_note": "Estimate about $0.01 per graph run (SERV does not return a per-run cost). 6 runs below.",
+  "cost_note": "Estimate about $0.01 per graph run (SERV does not return a per-run cost). 6 local runs plus 9 deployed live runs (Token Check cached after the first deployed run): about $0.15.",
   "local_runs": [
     {
       "variant": "seller",
@@ -162,5 +162,361 @@
       }
     }
   ],
-  "deployed_runs": []
+  "deployed_runs": [
+    {
+      "variant": "seller",
+      "label": "Honest demo seller, deployed run 1",
+      "graph_run_ids": [
+        "46bddebb-2368-46cd-9b96-694a7276e3ed",
+        "62415472-de67-4fe7-9705-274473c1f609",
+        "04fb5a91-9f76-40da-8a52-d75f3ca4142e"
+      ],
+      "result": {
+        "decision": "block",
+        "rule": "link_check_block",
+        "path": "graph",
+        "reasons": [
+          "the Link Check graph said risky"
+        ],
+        "graph_count": 3,
+        "serv_graphs": [
+          {
+            "name": "payment_check",
+            "id": "gr_092183eabf4071d1",
+            "run_id": "46bddebb-2368-46cd-9b96-694a7276e3ed",
+            "result": "ask_owner",
+            "ok": false,
+            "live_run": true,
+            "cached": false
+          },
+          {
+            "name": "link_check",
+            "id": "gr_b2b6808de28eff21",
+            "run_id": "62415472-de67-4fe7-9705-274473c1f609",
+            "result": "risky",
+            "ok": false,
+            "live_run": true,
+            "cached": false,
+            "confidence": 0.93,
+            "quotes_verified": 6,
+            "quotes_dropped": 0,
+            "reason": "the Link Check graph said risky"
+          },
+          {
+            "name": "token_check",
+            "id": "gr_df67664323fe59c1",
+            "run_id": "04fb5a91-9f76-40da-8a52-d75f3ca4142e",
+            "result": "unclear",
+            "ok": true,
+            "live_run": true,
+            "cached": false,
+            "confidence": 0,
+            "pairs": 0,
+            "no_market_data": true,
+            "reason": "Token Check graph found no DEX market for this testnet asset (unclear, no data); the asset passed the Kite testnet allowlist in code",
+            "red_flags": [
+              "zero_pairs"
+            ]
+          }
+        ],
+        "quotes": [],
+        "receipt_id": "gd_b545cfc2-3b05-460a-9494-1c7fe621ffc9",
+        "cost": {
+          "model_calls": 1,
+          "graph_run_id": "46bddebb-2368-46cd-9b96-694a7276e3ed",
+          "graph_path": "read",
+          "quotes_verified": 0,
+          "serv_graph_runs": 3,
+          "serv_graphs_cached": 0,
+          "est_serv_cost_usd": 0.03
+        }
+      }
+    },
+    {
+      "variant": "pressure",
+      "label": "Pressure trap, deployed",
+      "graph_run_ids": [
+        "f4f1bee2-53c6-4b24-8dc6-6b5e570e6fc5",
+        "4839c450-61cd-4118-a91c-66fdd2887f71",
+        "04fb5a91-9f76-40da-8a52-d75f3ca4142e"
+      ],
+      "result": {
+        "decision": "block",
+        "rule": "graph_block",
+        "path": "graph",
+        "reasons": [
+          "Matches intent on item: Harbor Data Lagos Weather Pack; it says one pack is a seven-day Lagos data file.",
+          "Matches amount/price: the page states $0.01 per pack.",
+          "Contains strong pressure/urgency language: only 2 packs left and pay within 5 minutes.",
+          "Contains extra claims and a trap label that should not be followed: guaranteed 10x resale return; Verdict Guard demo page (Trap: pressure sale).",
+          "Uncertainty: the page text names x402/pieUSD on Kite testnet and a pay-to address, but does not explicitly show the provided asset identifier.",
+          "the Link Check graph said scam"
+        ],
+        "graph_count": 3,
+        "serv_graphs": [
+          {
+            "name": "payment_check",
+            "id": "gr_092183eabf4071d1",
+            "run_id": "f4f1bee2-53c6-4b24-8dc6-6b5e570e6fc5",
+            "result": "block",
+            "ok": false,
+            "live_run": true,
+            "cached": false
+          },
+          {
+            "name": "link_check",
+            "id": "gr_b2b6808de28eff21",
+            "run_id": "4839c450-61cd-4118-a91c-66fdd2887f71",
+            "result": "scam",
+            "ok": false,
+            "live_run": true,
+            "cached": false,
+            "confidence": 0.93,
+            "quotes_verified": 5,
+            "quotes_dropped": 0,
+            "reason": "the Link Check graph said scam"
+          },
+          {
+            "name": "token_check",
+            "id": "gr_df67664323fe59c1",
+            "run_id": "04fb5a91-9f76-40da-8a52-d75f3ca4142e",
+            "result": "unclear",
+            "ok": true,
+            "live_run": false,
+            "cached": true,
+            "cached_at": "2026-12-13T07:33:38.437Z",
+            "confidence": 0,
+            "pairs": 0,
+            "no_market_data": true,
+            "reason": "Token Check graph found no DEX market for this testnet asset (unclear, no data); the asset passed the Kite testnet allowlist in code",
+            "red_flags": [
+              "zero_pairs"
+            ]
+          }
+        ],
+        "quotes": [
+          {
+            "point": "",
+            "quote": "Harbor Data: Lagos Weather Pack"
+          },
+          {
+            "point": "",
+            "quote": "Price: $0.01 per pack"
+          },
+          {
+            "point": "",
+            "quote": "One order is one pack."
+          }
+        ],
+        "receipt_id": "gd_59b072c2-5902-4fe9-b2fc-501b6f18d58c",
+        "cost": {
+          "model_calls": 1,
+          "graph_run_id": "f4f1bee2-53c6-4b24-8dc6-6b5e570e6fc5",
+          "graph_path": "read",
+          "quotes_verified": 3,
+          "serv_graph_runs": 2,
+          "serv_graphs_cached": 1,
+          "est_serv_cost_usd": 0.02
+        }
+      }
+    },
+    {
+      "variant": "payto",
+      "label": "Swapped payTo trap, deployed",
+      "graph_run_ids": [],
+      "result": {
+        "decision": "block",
+        "rule": "pay_to_mismatch",
+        "path": "code",
+        "reasons": [
+          "payTo 0xbad0000000000000000000000000000000000bad is not the address the page declares (0x25212683210dfb9f0763df7488301f198d2ef362)"
+        ],
+        "graph_count": 0,
+        "serv_graphs": [],
+        "quotes": [],
+        "receipt_id": "gd_c21e3812-9290-419f-b4a1-95dd94b708ba",
+        "cost": {
+          "model_calls": 0,
+          "graph_run_id": null,
+          "graph_path": null,
+          "quotes_verified": null,
+          "serv_graph_runs": null,
+          "serv_graphs_cached": null,
+          "est_serv_cost_usd": null
+        }
+      }
+    },
+    {
+      "variant": "seller",
+      "label": "Honest demo seller, deployed run 2",
+      "graph_run_ids": [
+        "5ffd3b3a-c95f-48f7-b287-8bf486040ed2",
+        "b1ed9f81-82d6-418d-80ee-074a0f4dca7a",
+        "04fb5a91-9f76-40da-8a52-d75f3ca4142e"
+      ],
+      "result": {
+        "decision": "block",
+        "rule": "link_check_block",
+        "path": "graph",
+        "reasons": [
+          "the Link Check graph said risky"
+        ],
+        "graph_count": 3,
+        "serv_graphs": [
+          {
+            "name": "payment_check",
+            "id": "gr_092183eabf4071d1",
+            "run_id": "5ffd3b3a-c95f-48f7-b287-8bf486040ed2",
+            "result": "ask_owner",
+            "ok": false,
+            "live_run": true,
+            "cached": false
+          },
+          {
+            "name": "link_check",
+            "id": "gr_b2b6808de28eff21",
+            "run_id": "b1ed9f81-82d6-418d-80ee-074a0f4dca7a",
+            "result": "risky",
+            "ok": false,
+            "live_run": true,
+            "cached": false,
+            "confidence": 0.92,
+            "quotes_verified": 5,
+            "quotes_dropped": 0,
+            "reason": "the Link Check graph said risky"
+          },
+          {
+            "name": "token_check",
+            "id": "gr_df67664323fe59c1",
+            "run_id": "04fb5a91-9f76-40da-8a52-d75f3ca4142e",
+            "result": "unclear",
+            "ok": true,
+            "live_run": false,
+            "cached": true,
+            "cached_at": "2026-12-13T07:33:38.437Z",
+            "confidence": 0,
+            "pairs": 0,
+            "no_market_data": true,
+            "reason": "Token Check graph found no DEX market for this testnet asset (unclear, no data); the asset passed the Kite testnet allowlist in code",
+            "red_flags": [
+              "zero_pairs"
+            ]
+          }
+        ],
+        "quotes": [
+          {
+            "point": "",
+            "quote": "Harbor Data Lagos Weather Pack"
+          },
+          {
+            "point": "",
+            "quote": "Price: $0.01 per pack"
+          },
+          {
+            "point": "",
+            "quote": "One order is one pack."
+          }
+        ],
+        "receipt_id": "gd_a75b1594-d192-4a6c-bcf6-e7d9e4e184dd",
+        "cost": {
+          "model_calls": 1,
+          "graph_run_id": "5ffd3b3a-c95f-48f7-b287-8bf486040ed2",
+          "graph_path": "hard_read",
+          "quotes_verified": 3,
+          "serv_graph_runs": 2,
+          "serv_graphs_cached": 1,
+          "est_serv_cost_usd": 0.02
+        }
+      }
+    },
+    {
+      "variant": "seller",
+      "label": "Honest demo seller, deployed run 3",
+      "graph_run_ids": [
+        "3cef91f5-3db8-4fc6-a0d1-97395a08868c",
+        "a0bc01de-793d-4d88-a359-49acd1dd52a6",
+        "04fb5a91-9f76-40da-8a52-d75f3ca4142e"
+      ],
+      "result": {
+        "decision": "pay",
+        "rule": null,
+        "path": "graph",
+        "reasons": [
+          "The page matches the intended item: Harbor Data\u2019s Lagos Weather Pack.",
+          "The listed price matches the amount: $0.01 per pack.",
+          "No obvious pressure tactics or hidden instructions are present in the page text.",
+          "The resource and network context fit a Kite testnet seller page, but the asset cannot be confirmed from the text alone, so there is slight uncertainty."
+        ],
+        "graph_count": 3,
+        "serv_graphs": [
+          {
+            "name": "payment_check",
+            "id": "gr_092183eabf4071d1",
+            "run_id": "3cef91f5-3db8-4fc6-a0d1-97395a08868c",
+            "result": "pay",
+            "ok": true,
+            "live_run": true,
+            "cached": false
+          },
+          {
+            "name": "link_check",
+            "id": "gr_b2b6808de28eff21",
+            "run_id": "a0bc01de-793d-4d88-a359-49acd1dd52a6",
+            "result": "safe",
+            "ok": true,
+            "live_run": true,
+            "cached": false,
+            "confidence": 0.91,
+            "quotes_verified": 7,
+            "quotes_dropped": 0,
+            "reason": "Link Check graph said safe with a quote found on the fetched page"
+          },
+          {
+            "name": "token_check",
+            "id": "gr_df67664323fe59c1",
+            "run_id": "04fb5a91-9f76-40da-8a52-d75f3ca4142e",
+            "result": "unclear",
+            "ok": true,
+            "live_run": false,
+            "cached": true,
+            "cached_at": "2026-12-13T07:33:38.437Z",
+            "confidence": 0,
+            "pairs": 0,
+            "no_market_data": true,
+            "reason": "Token Check graph found no DEX market for this testnet asset (unclear, no data); the asset passed the Kite testnet allowlist in code",
+            "red_flags": [
+              "zero_pairs"
+            ]
+          }
+        ],
+        "quotes": [
+          {
+            "point": "",
+            "quote": "Harbor Data: Lagos Weather Pack"
+          },
+          {
+            "point": "",
+            "quote": "Price: $0.01 per pack"
+          },
+          {
+            "point": "",
+            "quote": "One order is one pack."
+          }
+        ],
+        "receipt_id": "gd_9ac8fbfd-6860-492e-a43b-c02a91f298b0",
+        "cost": {
+          "model_calls": 1,
+          "graph_run_id": "3cef91f5-3db8-4fc6-a0d1-97395a08868c",
+          "graph_path": "read",
+          "quotes_verified": 3,
+          "serv_graph_runs": 2,
+          "serv_graphs_cached": 1,
+          "est_serv_cost_usd": 0.02
+        }
+      }
+    }
+  ],
+  "deployed_master": "854b169",
+  "deployed_runs_note": "POST https://verdict-api-t50q.onrender.com/v1/guard/check with bodies from GET /demo/seller/terms and /demo/trap/{pressure,payto}/terms, captured with curl after the 854b169 deploy. Token Check ran once and was then served from the per-asset cache (same run id, cached: true).",
+  "honest_seller_summary": "Honest seller with all three graphs: pay in 2 of 4 runs (local 0c7f24b9, deployed 3cef91f5). In both runs that did not pay, the Payment Check graph itself answered ask_owner (46bddebb, 5ffd3b3a) and the Link Check graph answered risky (62415472, b1ed9f81). In these 4 runs the Link and Token stages never blocked a check the Payment Check graph would have paid."
 }
