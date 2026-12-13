@@ -182,7 +182,8 @@ export function landingPage({ prices, paymentsMode, network, asset, payTo }) {
 <div>
 <div class="eyebrow"><span class="dot" aria-hidden="true"></span>OpenServ SERV Hackathon 02, Kite track</div>
 <h1>A paid <span class="gt">second opinion</span><br>for AI agents.</h1>
-<p class="lede">Verdict is a pay-per-call API that lets AI agents check whether a link, claim, or token is a scam before they act on it. Reasoning by SERV, payments by x402 on Kite testnet.</p>
+<p class="lede">Verdict is a pay-per-call API that lets AI agents check whether a link, claim, or token is a scam before they act on it. Reasoning by SERV, on Kite testnet.</p>
+<p class="sub"><b>Guard payment path: native KITE.</b> The buyer sends native KITE on Kite testnet (chain 2368) only after a Guard pay: tx <a href="https://testnet.kitescan.ai/tx/0x59df296db9a190e75cc9d5b687102d65e93832af408d7a7e5d249ad83a01425e" target="_blank" rel="noreferrer">0x59df296d</a>, block 22050918, 0.01 KITE. x402 / pieUSD settlement is not used for Guard payments: an earlier attempt never settled and was dropped for native KITE. The verdict API below is the older pay-per-call API; its x402 forms are kept for reference.</p>
 <div class="btns"><a class="btn primary" href="#try">Try it <span class="arr" aria-hidden="true">&rarr;</span></a><a class="btn" href="/guard">Run the Guard</a><a class="btn" href="/dashboard">Dashboard</a></div>
 <div class="status">
 <span class="pill"><span class="dot"></span><b>Live</b> &middot; payments ${esc(paymentsMode)}</span>
@@ -254,7 +255,7 @@ export function landingPage({ prices, paymentsMode, network, asset, payTo }) {
 <p class="sub">Three steps, every time. No account, no API key on the agent side. The agent just pays.</p>
 <div class="steps">
 <div class="step"><div class="n">1</div><div><h3>Agent asks, gets a 402</h3><p>The agent calls an endpoint with no payment and gets a 402 with the exact x402 terms: price, token, seller and timeout.</p></div></div>
-<div class="step"><div class="n">2</div><div><h3>Agent pays over x402 on Kite</h3><p>The agent signs a few cents in pieUSD and resends the call with a payment signature. The Pieverse facilitator verifies and settles it.</p></div></div>
+<div class="step"><div class="n">2</div><div><h3>Agent pays over x402 on Kite</h3><p>The agent signs a few cents in pieUSD and resends the call with a payment signature for the facilitator to verify. Not used for Guard payments, which use native KITE.</p></div></div>
 <div class="step"><div class="n">3</div><div><h3>SERV Reasoning decides, quotes verified</h3><p>SERV Reasoning reads the gathered evidence with Prompt Guard and Shadow Agent on. Our code checks every quoted reason really exists in the evidence. No verified quote, no confident verdict. The receipt is logged with its transaction.</p></div></div>
 </div>
 </section>
@@ -286,7 +287,7 @@ export function landingPage({ prices, paymentsMode, network, asset, payTo }) {
 <p class="wall-meta">Nov 12, 2026 &middot; <a href="https://testnet.kitescan.ai/tx/0x5bddfad6a36765ccf15c6ca51ffd40060d6491faca8db6bbb56452d6d03cb93c" target="_blank" rel="noreferrer">Tx 0x5bddfad6&hellip;03cb93c</a></p>
 </div>
 </div>
-<p class="sub" style="margin-top:16px">Every verdict above is a real paid call. See them live on the <a href="/dashboard">dashboard</a>.</p>
+<p class="sub" style="margin-top:16px">These verdicts are older paid verdict API calls (history). See them live on the <a href="/dashboard">dashboard</a>.</p>
 </section>
 
 <section id="pricing">
@@ -836,7 +837,7 @@ export function dashboardPage() {
 </div>
 
 <div class="panels">
-<div class="panel"><h3>Verdict Guard: checks by path</h3><p class="hint" id="guard-share">Share settled by code with zero model cost: -</p><div id="guard-paths">Loading...</div><p class="hint">In memory since the last restart. Code means a code rule decided with no model call. Read and hard read reached the Payment Check graph; SERV does not report a per-run cost, so graph cost is shown as model calls.</p></div>
+<div class="panel"><h3>Verdict Guard: checks by path</h3><p class="hint" id="guard-share">Share decided in code with zero model cost: -</p><div id="guard-paths">Loading...</div><p class="hint">In memory since the last restart. Code means a code rule decided with no model call. Read and hard read reached the Payment Check graph; SERV does not report a per-run cost, so graph cost is shown as model calls.</p></div>
 <div class="panel"><h3>Fool the Guard arena</h3><p class="hint">Testnet pot only. Payouts are manual, not built.</p><div id="arena-sum">Loading...</div><p class="hint"><a href="/arena/leaderboard">Leaderboard JSON</a></p></div>
 </div>
 
@@ -1022,7 +1023,7 @@ function refresh() {
     var nz = function (o) { var out = {}; Object.keys(o).forEach(function (k) { if (o[k]) out[k] = o[k]; }); return out; };
     var g = s.guard || null;
     if (g) {
-      document.getElementById("guard-share").textContent = "Share settled by code with zero model cost: " + (g.share_settled_by_code === null ? "no checks yet" : Math.round(g.share_settled_by_code * 100) + "% of " + g.checks + " checks");
+      document.getElementById("guard-share").textContent = "Share decided in code with zero model cost: " + (g.share_settled_by_code === null ? "no checks yet" : Math.round(g.share_settled_by_code * 100) + "% of " + g.checks + " checks");
       var bp = g.by_path || {};
       bars(document.getElementById("guard-paths"), nz({ code: (bp.code || {}).checks || 0, read: (bp.read || {}).checks || 0, hard_read: (bp.hard_read || {}).checks || 0 }), { code: "#22c55e", read: "#60a5fa", hard_read: "#f59e0b" });
       var a = g.arena || {};

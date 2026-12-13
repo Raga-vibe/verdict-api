@@ -1,4 +1,4 @@
-// x402 v2 seller flow: exact EVM payment on Kite, verified and settled by Pieverse.
+// x402 v2 seller flow: exact EVM payment on Kite, verified and settled by Pieverse when used. Not the live payment path: Guard payments use native KITE (scripts/guarded-kite-pay.js).
 import { AsyncLocalStorage } from "node:async_hooks";
 import net from "node:net";
 import { HTTPFacilitatorClient } from "@x402/core/server";
@@ -31,7 +31,7 @@ if (config.payments.mode === "off" && (process.env.NODE_ENV === "production" || 
 // demo 3, all from one IP.
 //
 // X-Forwarded-For is trusted only behind a proxy that appends to it:
-// on Render (RENDER is set automatically) or with TRUST_PROXY=1. Without
+// on Render (Render sets RENDER itself) or with TRUST_PROXY=1. Without
 // a proxy the whole header is client-written, and keying on it let a
 // caller send a new fake IP per request and skip the limit entirely, so
 // the socket address is used instead.

@@ -41,13 +41,14 @@ export const RULE_LABELS = {
   replay_in_flight: "No identical check already running",
   page_fetch: "Seller page fetched by the server, not the agent",
   page_empty: "Page has readable text",
+  pay_to_lookalike: "payTo is not a look-alike of the page address",
   pay_to_mismatch: "payTo is the address the page shows",
   pay_to_ambiguous: "Page shows only one payment address",
   price_mismatch: "402 amount equals the price on the page",
   price_ambiguous: "Page shows only one price",
   injection: "No hidden instructions aimed at agents",
 };
-export const RULE_ORDER = [["input_limits"], ["network_allowlist", "asset_allowlist", "amount_zero", "amount_over_budget", "amount_over_session_limit", "replay"], ["page_fetch", "page_empty"], ["pay_to_mismatch", "price_mismatch", "injection"]];
+export const RULE_ORDER = [["input_limits"], ["network_allowlist", "asset_allowlist", "amount_zero", "amount_over_budget", "amount_over_session_limit", "replay"], ["page_fetch", "page_empty"], ["pay_to_lookalike", "pay_to_mismatch", "price_mismatch", "injection"]];
 export const DLABEL = { pay: "Pay", ask_owner: "Ask the owner", block: "Block" };
 
 // What the client scripts need, serialised once per page.
@@ -442,7 +443,7 @@ export function renderDecisionTable(c, ui, h) {
     });
   }
   var dcls = c.decision === "pay" ? " okhit" : c.decision === "ask_owner" ? " warnhit" : "";
-  out += '<tr class="row hit' + dcls + '"><td class="stage">Answer</td><td><b>' + h(ui.dlabel[c.decision]) + "</b>" + (c.rule ? ', rule <span class="mono">' + h(c.rule) + "</span>" : "") + '<span class="gs">Settled by ' + h(c.path) + (c.model_calls == null ? "" : ", " + h(c.model_calls) + " model call" + (c.model_calls === 1 ? "" : "s")) + "</span></td><td class=\"res\"><span class=\"d " + h(c.decision) + '">' + h(ui.dlabel[c.decision]) + "</span></td></tr>";
+  out += '<tr class="row hit' + dcls + '"><td class="stage">Answer</td><td><b>' + h(ui.dlabel[c.decision]) + "</b>" + (c.rule ? ', rule <span class="mono">' + h(c.rule) + "</span>" : "") + '<span class="gs">Decided by ' + h(c.path) + (c.model_calls == null ? "" : ", " + h(c.model_calls) + " model call" + (c.model_calls === 1 ? "" : "s")) + "</span></td><td class=\"res\"><span class=\"d " + h(c.decision) + '">' + h(ui.dlabel[c.decision]) + "</span></td></tr>";
   return out + "</tbody></table>";
 }
 

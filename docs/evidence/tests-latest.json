@@ -1,9 +1,9 @@
 {
   "what": "Result of the full test suite (node --test tests/*.test.js), written by scripts/record-tests.js",
-  "recorded_at": "2026-12-13T21:37:51Z",
+  "recorded_at": "2026-12-13T22:06:50Z",
   "node": "v22.23.5",
-  "tests": 202,
-  "pass": 202,
+  "tests": 215,
+  "pass": 215,
   "fail": 0,
   "skipped": 0
 }

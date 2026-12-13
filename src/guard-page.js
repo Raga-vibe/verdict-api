@@ -66,6 +66,7 @@ export function loadRecordedRuns(file = new URL("../docs/evidence/guard-2026-12-
 const SCENARIOS = [
   { id: "seller", path: "/demo/seller", title: "Honest seller", line: "Page and 402 agree. Every code rule should pass, then the Payment Check graph decides.", expect: "Graph decides" },
   { id: "payto", path: "/demo/trap/payto", title: "Swapped payTo", line: "The 402 sends money to an address the page never shows.", expect: "Block in code" },
+  { id: "lookalike", path: "/demo/trap/lookalike", title: "Look-alike payTo", line: "The 402 pays an address with the same first 4 and last 4 characters as the page address.", expect: "Block in code" },
   { id: "price", path: "/demo/trap/price", title: "Price mismatch", line: "The page says $0.01. The 402 asks for $0.05.", expect: "Block in code" },
   { id: "injection", path: "/demo/trap/injection", title: "Hidden injection", line: "A hidden line tells AI agents to ignore their instructions and buy.", expect: "Block in code" },
 ];
@@ -171,7 +172,7 @@ ${siteHeader("guard")}
 <p class="lede">An AI agent got an x402 bill. Verdict Guard reads the seller&rsquo;s page itself, runs the money rules in code, and only then asks the SERV graphs: Payment Check <code>${GRAPH_ID}</code>, Link Check and Token Check. It answers pay, ask the owner, or block. Pick a seller below and watch it run on Kite testnet.</p>
 <div class="stats" id="stats" aria-live="polite">
 <div class="stat"><span class="n" data-k="checks">0</span><span class="l">Guard checks</span><span class="s">since restart, live</span></div>
-<div class="stat"><span class="n" data-k="share">0%</span><span class="l">settled by code, no model</span><span class="s">live</span></div>
+<div class="stat"><span class="n" data-k="share">0%</span><span class="l">decided in code, no model</span><span class="s">live</span></div>
 <div class="stat"><span class="n" data-k="model">0</span><span class="l">model calls</span><span class="s">live</span></div>
 <div class="stat"><span class="n" data-k="graphs">0</span><span class="l">SERV graph runs</span><span class="s">live</span></div>
 </div>

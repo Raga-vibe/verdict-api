@@ -1,6 +1,6 @@
 {
   "what": "One real Guard-approved on-chain payment on Kite testnet, made by scripts/guarded-kite-pay.js against the live server, plus one trap run through the same script that sent nothing.",
-  "statement": "native KITE transfer after Guard approval; not x402 via Pieverse; pieUSD x402 settlement still not done (buyer has 0 pieUSD)",
+  "statement": "native KITE transfer after Guard approval; this is the live payment path. x402 / pieUSD settlement: not used (earlier attempt, not settled, dropped for native KITE)",
   "network": "Kite testnet, chain 2368 (eip155:2368). Testnet only.",
   "explorer": "https://testnet.kitescan.ai/",
   "script": "scripts/guarded-kite-pay.js",

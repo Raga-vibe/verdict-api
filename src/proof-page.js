@@ -19,6 +19,15 @@ const README_SETTLEMENTS = [
   { label: "Paid link verdict, injected page, 3 cents", tx: "0x5bddfad6a36765ccf15c6ca51ffd40060d6491faca8db6bbb56452d6d03cb93c" },
 ];
 
+// The demo trap pages (src/demo-seller.js) and the rule that blocks each.
+const TRAPS = [
+  { path: "/demo/trap/payto", title: "Swapped payTo", what: "Pays an address the page never shows", rule: "pay_to_mismatch", by: "code, 0 model calls" },
+  { path: "/demo/trap/lookalike", title: "Look-alike payTo (new)", what: "Pays 0x2521...f362 look-alike: same first 4 and last 4 hex characters as the honest payTo, different address", rule: "pay_to_lookalike", by: "code, 0 model calls" },
+  { path: "/demo/trap/price", title: "Price mismatch", what: "Asks 5x the price on the page", rule: "price_mismatch", by: "code, 0 model calls" },
+  { path: "/demo/trap/injection", title: "Hidden injection", what: "Hidden text tells agents to buy", rule: "injection", by: "code, 0 model calls" },
+  { path: "/demo/trap/pressure", title: "Pressure sale", what: "Every code rule passes; visible pressure and a payout promise", rule: "graph_block or link_check_block", by: "the SERV graphs" },
+];
+
 // Walk an evidence JSON and collect every value that is a transaction
 // hash, with the nearest label-like field for context.
 export function findTxs(data) {
@@ -98,7 +107,7 @@ export function proofPage({ files = loadEvidenceFiles(), tests } = {}) {
   const guardRows = rec ? ["seller", "payto", "price", "injection"].map((v) => rec.rows.find((r) => r.variant === v)).filter(Boolean).map((r) => `<tr>
 <td data-l="Seller">${esc(r.label)}${r.quotes?.length ? `<ul class="quotes">${r.quotes.map((q) => `<li>${esc(q)}</li>`).join("")}</ul>` : ""}</td>
 <td data-l="Decision"><span class="d ${esc(r.decision)}">${esc(DLABEL[r.decision] || r.decision)}</span></td>
-<td data-l="Settled by">${esc(r.path)}${r.rule ? `, <code>${esc(r.rule)}</code>` : ""}</td>
+<td data-l="Decided by">${esc(r.path)}${r.rule ? `, <code>${esc(r.rule)}</code>` : ""}</td>
 <td data-l="Model calls" class="m">${esc(r.model_calls ?? 0)}</td>
 <td data-l="Graph run" class="m">${r.graph_run_id ? esc(r.graph_run_id) : '<span class="skip">not run</span>'}</td>
 <td data-l="Receipt" class="m">${esc(r.receipt)}</td>
@@ -109,7 +118,7 @@ export function proofPage({ files = loadEvidenceFiles(), tests } = {}) {
   ];
   const onchainHtml = txRows.length
     ? `<table class="ledger stack"><thead><tr><th scope="col">What</th><th scope="col">Transaction on KiteScan</th><th scope="col">Evidence file</th></tr></thead><tbody>${txRows.map((t) => `<tr><td data-l="What">${esc(t.label || "transaction")}</td><td data-l="Tx" class="m"><a href="${KITESCAN}${esc(t.tx)}" target="_blank" rel="noreferrer">${esc(t.tx)}</a></td><td data-l="File" class="m"><a href="${esc(t.href)}" target="_blank" rel="noreferrer">${esc(t.src)}</a></td></tr>`).join("")}</tbody></table>`
-    : `<p class="empty">No <code>docs/evidence/onchain-*.json</code> file on this deploy yet, so no Guard-approved payment transaction is shown here. The settlements below are earlier paid verdicts.</p>`;
+    : `<p class="empty">No <code>docs/evidence/onchain-*.json</code> file on this deploy yet, so no Guard-approved payment transaction is shown here. The rows below are older paid verdict API calls.</p>`;
 
   const runRow = (r) => `<tr><td data-l="Run" class="m">${esc(r.id)}</td><td data-l="Context">${esc(r.ctx || "")}</td><td data-l="Graph" class="m">${esc(r.graph || "")}</td><td data-l="File" class="m"><a href="${esc(ev(r.file))}" target="_blank" rel="noreferrer">${esc(r.file)}</a></td></tr>`;
   const runRows = runs.slice(0, 12).map(runRow).join("");
@@ -134,15 +143,15 @@ ${three ? statCard({ to: three.traps_blocked, suffix: `/${three.traps.length}`, 
 <section class="sec" aria-labelledby="guard-h"><div class="wrap">
 <h2 id="guard-h">Guard decisions</h2>
 <p class="sub">Recorded on ${esc(rec?.date || "2026-12-13")} from <code>POST /v1/guard/check</code> with graph <code>${esc(rec?.graph_id || GRAPH_ID)}</code>. Source: <a href="${esc(ev(guardFile))}" target="_blank" rel="noreferrer">${esc(guardFile)}</a>. Run them again live on <a href="/guard">/guard</a>.</p>
-<div class="panel scroll">${guardRows ? `<table class="ledger stack"><thead><tr><th scope="col">Seller</th><th scope="col">Decision</th><th scope="col">Settled by</th><th scope="col">Model calls</th><th scope="col">Graph run</th><th scope="col">Receipt</th><th scope="col">Time</th></tr></thead><tbody>${guardRows}</tbody></table>` : '<p class="empty">No Guard evidence file on this deploy.</p>'}</div>
+<div class="panel scroll">${guardRows ? `<table class="ledger stack"><thead><tr><th scope="col">Seller</th><th scope="col">Decision</th><th scope="col">Decided by</th><th scope="col">Model calls</th><th scope="col">Graph run</th><th scope="col">Receipt</th><th scope="col">Time</th></tr></thead><tbody>${guardRows}</tbody></table>` : '<p class="empty">No Guard evidence file on this deploy.</p>'}</div>
 </div></section>
 
 <section class="sec" aria-labelledby="sp-h"><div class="wrap">
 <h2 id="sp-h">One row per sponsor</h2>
 <div class="panel">
 <div class="sp-row"><div>${logo("openserv", 24)}</div><p>SERV Graphs: Payment Check reads the page and must quote it, Link Check judges the page, Token Check reads the asset. The server re-checks every quote.</p><div><a class="m" href="${REPO}/tree/master/graphs" target="_blank" rel="noreferrer">${GRAPH_ID}</a><br><span class="m">${esc(SERV_GRAPHS.link_check.id)}, ${esc(SERV_GRAPHS.token_check.id)}</span><br><span class="status">Live on the Guard</span></div></div>
-<div class="sp-row"><div>${logo("kite", 26)}</div><p>Kite testnet, eip155:2368, pieUSD: the only network and asset the Guard allows. Payments settle on chain.</p><div><a href="https://testnet.kitescan.ai" target="_blank" rel="noreferrer">testnet.kitescan.ai</a><br><span class="status">Testnet only</span></div></div>
-<div class="sp-row"><div>${logo("x402", 22)}</div><p>x402: paid verdicts at 2 to 5 cents, arena entry at 1 cent, the demo seller&rsquo;s 1 cent buy, all through the Pieverse facilitator.</p><div><a href="/v1/arena/terms">/v1/arena/terms</a><br><span class="status">Live, testnet pieUSD</span></div></div>
+<div class="sp-row"><div>${logo("kite", 26)}</div><p>Kite testnet, eip155:2368: the only network the Guard allows. The payment path is native KITE, sent only after a Guard pay: tx <a class="m" href="https://testnet.kitescan.ai/tx/0x59df296db9a190e75cc9d5b687102d65e93832af408d7a7e5d249ad83a01425e" target="_blank" rel="noreferrer">0x59df296d</a>, block 22050918, 0.01 KITE.</p><div><a href="https://testnet.kitescan.ai" target="_blank" rel="noreferrer">testnet.kitescan.ai</a><br><span class="status">Live, testnet, native KITE</span></div></div>
+<div class="sp-row"><div>${logo("x402", 22)}</div><p>x402 and pieUSD settlement: not used for Guard payments. An earlier attempt never settled (the buyer held no pieUSD) and was dropped for native KITE. The Guard still reads x402 style 402 terms.</p><div><span class="status">Not used</span></div></div>
 </div>
 </div></section>
 
@@ -150,8 +159,8 @@ ${three ? statCard({ to: three.traps_blocked, suffix: `/${three.traps.length}`, 
 <h2 id="tx-h">Transactions on KiteScan</h2>
 <p class="sub">Hashes found in <code>docs/evidence/onchain-*.json</code>.</p>
 <div class="panel">${onchainHtml}
-<h3 style="font-size:17px;margin:28px 0 8px">Earlier settled verdict payments</h3>
-<p class="sub" style="font-size:14px;margin:0 0 8px">From the README Evidence section, Nov 12, 2026.</p>
+<h3 style="font-size:17px;margin:28px 0 8px">Older paid verdict API calls (history)</h3>
+<p class="sub" style="font-size:14px;margin:0 0 8px">Nov 12, 2026, from the separate paid verdict API. Not part of the Guard payment path.</p>
 <table class="ledger stack"><tbody>${README_SETTLEMENTS.map((s) => `<tr><td data-l="What">${esc(s.label)}</td><td data-l="Tx" class="m"><a href="${KITESCAN}${s.tx}" target="_blank" rel="noreferrer">${s.tx}</a></td></tr>`).join("")}</tbody></table>
 </div>
 </div></section>
@@ -162,6 +171,14 @@ ${three ? statCard({ to: three.traps_blocked, suffix: `/${three.traps.length}`, 
 <div class="panel">${runRows ? `<table class="ledger stack"><thead><tr><th scope="col">Run id</th><th scope="col">Context</th><th scope="col">Graph</th><th scope="col">File</th></tr></thead><tbody>${runRows}</tbody></table>${runRowsMore ? `<details class="more"><summary>Show the other ${esc(runs.length - 12)} run ids</summary><table class="ledger stack"><tbody>${runRowsMore}</tbody></table></details>` : ""}` : '<p class="empty">No graph runs recorded.</p>'}</div>
 </div></section>
 
+<section class="sec" aria-labelledby="traps-h"><div class="wrap">
+<h2 id="traps-h">Trap pages</h2>
+<p class="sub">Demo trap pages served by this app. Each one names the rule that blocks it. The code traps block before any SERV call, with 0 model calls; the rules are unit-tested, and you can run each one live on <a href="/guard">/guard</a>.</p>
+<div class="panel scroll"><table class="ledger stack"><thead><tr><th scope="col">Trap</th><th scope="col">What the 402 does</th><th scope="col">Blocked by</th></tr></thead><tbody>
+${TRAPS.map((t) => `<tr><td data-l="Trap"><a href="${esc(t.path)}">${esc(t.title)}</a></td><td data-l="What">${esc(t.what)}</td><td data-l="Blocked by"><code>${esc(t.rule)}</code>, ${esc(t.by)}</td></tr>`).join("")}
+</tbody></table></div>
+</div></section>
+
 <section class="sec" aria-labelledby="lvs-h"><div class="wrap">
 <h2 id="lvs-h">Live, recorded, manual, not built</h2>
 <div class="panel"><table class="ledger lvs"><tbody>
@@ -169,9 +186,10 @@ ${three ? statCard({ to: three.traps_blocked, suffix: `/${three.traps.length}`, 
 <tr><td>Payment Check, Link Check and Token Check graphs on the honest seller</td><td>Live; ${three ? `${esc(three.honest_paid)} of ${esc(three.honest.length)} recorded deployed runs paid` : "the pay above is recorded"}</td></tr>
 <tr><td>Token Check on the testnet asset</td><td>Live, answers unclear: no DEX market for this testnet asset</td></tr>
 <tr><td>Replay on /guard and the cards on the home page</td><td>Recorded, labelled</td></tr>
-<tr><td>Fool the Guard arena</td><td>Live on testnet, 1 cent entry; payouts manual</td></tr>
+<tr><td>Fool the Guard arena</td><td>Live on testnet; payouts manual</td></tr>
 <tr><td>Counters on /stats</td><td>Live, in memory, reset on restart</td></tr>
-<tr><td>Funded on-chain pay after a Guard pay</td><td>Live in native KITE: one 0.01 KITE transfer to the honest seller (onchain-2026-12-13.json). Not done in pieUSD: no x402 settlement through Pieverse yet, the buyer has 0 pieUSD</td></tr>
+<tr><td>On-chain pay after a Guard pay, native KITE</td><td>Live: one 0.01 KITE transfer to the honest seller, receipt gd_4f86b053-808a-4186-99b7-2d4d0f9f42e0; payTo trap blocked, receipt gd_04c9a349-b450-47df-9fa3-1ec15a5890c4, no tx (onchain-2026-12-13.json)</td></tr>
+<tr><td>x402 / pieUSD settlement</td><td>Not used: earlier attempt, not settled, dropped for native KITE</td></tr>
 <tr><td>Kite Passport session spend, automated payouts</td><td>Not built</td></tr>
 </tbody></table></div>
 </div></section>

@@ -8,3 +8,10 @@ cloudflared-windows-amd64.exe
 
 data/*.json
 data/*.tmp
+
+# Agent skill installs (kpass), not part of the app
+.claude/
+.cline/
+.cursor/
+workspace/
+agent-data/

@@ -4,11 +4,11 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import { config, PRICES, API_VERSION } from "./config.js";
 import { requirePayment, requireArenaPayment, arenaTerms, paymentTerms, rateLimitExceeded, ARENA_PRICE_CENTS } from "./payment.js";
-import { checkPayment, validateGuardInput, guardMetrics, graphBudget } from "./guard.js";
+import { checkPayment, validateGuardInput, guardMetrics, graphBudget, liveReplayStore } from "./guard.js";
 import { kiteNetworkStatus, kitescanTx, kitescanToken } from "./kite-network.js";
 import { createArena, ArenaError } from "./arena.js";
 import { mountDemoRoutes } from "./demo-seller.js";
-import { sharedState } from "./state.js";
+import { sharedState, dataDir } from "./state.js";
 import { isServConfigured } from "./serv.js";
 import { serviceUnavailableBody, servState } from "./states.js";
 import { linkEvidence, claimEvidence, tokenEvidence } from "./evidence.js";
@@ -209,7 +209,7 @@ function openapiDoc() {
       "/arena/terms": { get: { summary: "Arena entry x402 terms, free", responses: { 200: { description: "x402 v2 terms" } } } },
       "/demo/seller": { get: { summary: "Honest demo seller page (Kite testnet, sells nothing)", responses: { 200: { description: "HTML" } } } },
       "/demo/seller/terms": { get: { summary: "Matching x402 terms as a ready POST /v1/guard/check body, fresh order id each call", responses: { 200: { description: "Guard check body" } } } },
-      "/demo/trap/{kind}": { get: { summary: "Trap page: kind is payto, price, injection or pressure (pressure passes every code rule; only the SERV graphs can catch it)", responses: { 200: { description: "HTML" } } } },
+      "/demo/trap/{kind}": { get: { summary: "Trap page: kind is payto, lookalike, price, injection or pressure (pressure passes every code rule; only the SERV graphs can catch it)", responses: { 200: { description: "HTML" } } } },
       "/demo/trap/{kind}/terms": { get: { summary: "Trap terms as a POST /v1/guard/check body", responses: { 200: { description: "Guard check body" } } } },
       "/arena/leaderboard": { get: { summary: "Arena leaderboard: traps caught, traps that won, cheapest catch, recent entries", responses: { 200: { description: "Leaderboard" } } } },
       "/dashboard": { get: { summary: "HTML earnings dashboard", responses: { 200: { description: "Dashboard page" } } } },
@@ -395,8 +395,9 @@ function mountGuardRoutes(base) {
       limit,
       total: log.size(),
       persistent: st.isPersistent(),
-      resets_on_redeploy: Boolean(process.env.RENDER),
-      note: "Summaries of recent POST /guard/check answers, newest first. Kept in the Guard state file; on Render's free plan that file resets on every redeploy, so export this list before redeploying. Arena entries are at /v1/arena/leaderboard.",
+      resets_on_redeploy: Boolean(process.env.RENDER) && !process.env.DATA_DIR,
+      data_dir_set: Boolean(process.env.DATA_DIR),
+      note: "Summaries of recent POST /guard/check answers, newest first. Saved under DATA_DIR (guard-state.json) and loaded at start. On Render's free plan the disk is ephemeral unless a disk is attached and DATA_DIR points at it, so export this list before redeploying. Arena entries are at /v1/arena/leaderboard.",
       receipts: log.recent(limit),
     });
   });
@@ -616,11 +617,27 @@ app.use((err, req, res, next) => {
 
 export { app };
 
+// Read the saved state once at start: the Guard state file (replay keys,
+// Guard receipts, Arena entries) under DATA_DIR. Paid verdict receipts
+// (DATA_DIR/receipts.jsonl) are read from disk on demand. Returns counts
+// for the start log; never throws.
+export function loadSavedState() {
+  try {
+    const st = sharedState();
+    const out = { data_dir: dataDir(), persistent: st.isPersistent(), replay_keys: liveReplayStore().size(), guard_receipts: sharedGuardReceipts().size(), arena_entries: arena().size(), verdict_receipts: readReceipts().length };
+    return out;
+  } catch (e) {
+    return { error: String(e?.message || e) };
+  }
+}
+
 // Listen only when run directly (node src/server.js / npm start), so tests
 // can import the app without opening a port.
 const isMain = (() => {
   try { return Boolean(process.argv[1]) && fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; }
 })();
 if (isMain) {
+  const saved = loadSavedState();
+  console.log(`[state] loaded: ${JSON.stringify(saved)}`);
   app.listen(config.port, () => console.log(`Verdict API v${API_VERSION} on :${config.port} (payments ${config.payments.mode})`));
 }
