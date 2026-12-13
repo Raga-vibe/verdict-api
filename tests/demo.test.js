@@ -34,7 +34,7 @@ const fetchLocal = async (url) => {
   const html = await r.text();
   return { url, status: r.status, text: htmlToText(html), rawHtml: html };
 };
-const QUOTE = "seven days of hourly temperature, rain and wind readings for Lagos";
+const QUOTE = "Buy one Lagos Weather Pack from Harbor Data.";
 const graphPay = async () => ({ text: JSON.stringify({ decision: "pay", summary: "Sells the pack.", reasons: [{ point: "sells it", quote: QUOTE }], checks: { path: "one_read" } }), runId: "run-demo-1" });
 const noGraph = async () => { throw new Error("graph should not run"); };
 const terms = async (p) => (await fetch(`${base}${p}/terms`)).json();
