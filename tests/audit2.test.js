@@ -18,7 +18,8 @@ const { homePage } = await import("../src/home-page.js");
 const { dashboardPage } = await import("../src/pages.js");
 const { SHARED_JS } = await import("../src/ui-shared.js");
 
-const KITE_TOKEN = "0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A";
+const KITE_TOKEN = "native"; // native KITE, the only asset the Guard allows
+const OLD_TOKEN = "0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A";
 const SELLER = "0x1111111111111111111111111111111111111111";
 const QUOTE = "Weekly weather API report for Lagos";
 const html = `<html><body><h1>Harbor Data</h1><p>${QUOTE}, delivered as JSON.</p><p>Price: $0.03 per report.</p><p>Pay to: ${SELLER}</p></body></html>`;
@@ -135,7 +136,7 @@ test("the current page's nav link is scrolled into view on narrow screens", () =
 test("home hero does not claim the payments run on x402", () => {
   const p = homePage();
   assert.doesNotMatch(p, /runs on Kite testnet with x402/);
-  assert.match(p, /x402 bills/);
+  assert.match(p, /HTTP 402 bills/);
 });
 
 test("dashboard polling cannot hang on one request", () => {

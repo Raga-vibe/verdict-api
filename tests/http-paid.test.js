@@ -39,7 +39,7 @@ test("unpaid call: 402 with terms in the body and the payment-required header", 
   const a = body.accepts[0];
   assert.equal(a.scheme, "exact");
   assert.equal(a.network, "eip155:2368");
-  assert.equal(a.amount, "30000000000000000", "3 cents in 18-decimal pieUSD");
+  assert.equal(a.amount, "30000000000000000", "3 cents in the older API's 18-decimal test token");
   assert.equal(a.payTo, "0x000000000000000000000000000000000000dEaD");
   const header = JSON.parse(Buffer.from(r.headers.get("payment-required"), "base64").toString("utf8"));
   const { error, code, ...terms } = body;
@@ -76,21 +76,17 @@ test("a PAYMENT-SIGNATURE that is not base64 JSON gets a plain reason and the te
   assert.ok(r.headers.get("payment-required"));
 });
 
-test("arena submit: unpaid entry is a 402 at 1 cent; the payer must be the entrant", async () => {
-  const entry = { url: "https://trap.example/page", canary: "0x2222222222222222222222222222222222222222", entrantAddress: "0x3333333333333333333333333333333333333333" };
-  const r = await post("/arena/submit", entry);
-  assert.equal(r.status, 402);
-  const body = await r.json();
-  assert.equal(body.code, "PAYMENT_REQUIRED");
-  assert.equal(body.resource.url, "https://verdict.example/arena/submit");
-  assert.equal(body.accepts[0].amount, "10000000000000000", "1 cent in 18-decimal pieUSD");
-  assert.equal(body.accepts[0].network, "eip155:2368");
+test("arena submit: entry is free even with payments on; no 402, no token terms", async () => {
   const free = await (await fetch(base + "/arena/terms")).json();
-  assert.equal(free.accepts[0].amount, "10000000000000000");
-  const sig = Buffer.from(JSON.stringify({ payload: { authorization: { from: "0x9999999999999999999999999999999999999999" } } })).toString("base64");
-  const wrong = await post("/arena/submit", entry, { "PAYMENT-SIGNATURE": sig });
-  assert.equal(wrong.status, 400);
-  assert.match((await wrong.json()).error, /entrantAddress must be the address that pays/);
+  assert.equal(free.entry_fee, "free");
+  assert.equal(free.accepts, undefined);
+  assert.doesNotMatch(JSON.stringify(free), /pieusd|x402/i);
+  // A private URL is refused by the page fetch, so no network is used; the
+  // point is that the answer is the arena's own, never a 402.
+  const entry = { url: "http://127.0.0.1:1/trap", canary: "0x2222222222222222222222222222222222222222", entrantAddress: "0x3333333333333333333333333333333333333333" };
+  const r = await post("/arena/submit", entry);
+  assert.notEqual(r.status, 402);
+  assert.notEqual((await r.json()).code, "PAYMENT_REQUIRED");
 });
 
 test("clientIp trusts X-Forwarded-For only behind a proxy", () => {

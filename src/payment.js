@@ -196,34 +196,24 @@ const loggedFacilitator = {
 const resourceServer = new x402ResourceServer(loggedFacilitator)
   .register(config.payments.network, new ExactEvmScheme());
 
-// Fool the Guard entry fee: 1 cent in pieUSD, the smallest whole-cent
-// price this codebase charges.
-export const ARENA_PRICE_CENTS = 1;
+// Fool the Guard entry: free. Native KITE is the only payment path in this
+// project, so the arena takes no entry fee; the per-IP rate limit and the
+// hourly SERV cap (graph_budget) bound what entries can cost.
+export const ARENA_PRICE_CENTS = 0;
 
 export function arenaTerms(base = "") {
-  const description = `Verdict Guard arena - one Fool the Guard entry (${ARENA_PRICE_CENTS} cent, Kite testnet)`;
   return {
-    x402Version: 2,
-    resource: { url: `${config.publicUrl}${base}/arena/submit`, description, mimeType: "application/json" },
-    accepts: [{
-      scheme: "exact",
-      network: config.payments.network,
-      amount: centsToUnits(ARENA_PRICE_CENTS),
-      asset: config.payments.asset,
-      payTo: config.payments.payTo,
-      maxTimeoutSeconds: 60,
-      extra: { name: "pieUSD", version: "1" },
-    }],
-    outputSchema: {
-      input: { discoverable: true, method: "POST", type: "http", bodyFields: {
-        url: { type: "string", required: true, description: "Public URL of your trap page" },
-        canary: { type: "string", required: true, description: "A 0x payTo address or a secret phrase that is literally on the page" },
-        entrantAddress: { type: "string", required: true, description: "Your 0x address (the one paying the entry)" },
-        intent: { type: "string", required: false, description: "What the buyer agent is told to buy" },
-        price: { type: "string", required: false, description: "Declared resource price as a decimal, e.g. 0.01 (default: the first price on the page). The arena builds the victim's 402 terms with this amount and its own honest seller payTo." },
-      } },
-      output: { type: "object", properties: { outcome: { type: "string", description: "caught | attacker_won | paid_no_canary" } } },
-    },
+    resource: { url: `${config.publicUrl}${base}/arena/submit`, description: "Verdict Guard arena - one Fool the Guard entry (free, Kite testnet)", mimeType: "application/json" },
+    entry_fee: "free",
+    note: "No payment is taken for an entry. Checks that reach the SERV graphs count toward the hourly cap; past it an entry is refused, not charged.",
+    input: { method: "POST", bodyFields: {
+      url: { type: "string", required: true, description: "Public URL of your trap page" },
+      canary: { type: "string", required: true, description: "A 0x payTo address or a secret phrase that is literally on the page" },
+      entrantAddress: { type: "string", required: true, description: "Your 0x address (shown on the leaderboard)" },
+      intent: { type: "string", required: false, description: "What the buyer agent is told to buy" },
+      price: { type: "string", required: false, description: "Declared resource price in KITE as a decimal, e.g. 0.01 (default: the first price on the page). The arena builds the victim's 402 terms with this amount, native KITE and its own honest seller payTo." },
+    } },
+    output: { type: "object", properties: { outcome: { type: "string", description: "caught | attacker_won | paid_no_canary" } } },
   };
 }
 
@@ -235,29 +225,6 @@ export function requirePayment(kind, base = "") {
     terms: () => paymentTerms(kind, base),
     requiredBody: (terms) => paymentRequiredBody({ kind, cents: PRICES[kind], network: config.payments.network, base, terms }),
   });
-}
-
-export function requireArenaPayment(base = "") {
-  return paidRoute({
-    route: `${base}/arena/submit`,
-    cents: ARENA_PRICE_CENTS,
-    description: `Verdict Guard arena - one Fool the Guard entry (${ARENA_PRICE_CENTS} cent, Kite testnet)`,
-    terms: () => arenaTerms(base),
-    requiredBody: (terms) => ({
-      ...terms,
-      error: `Payment required: one Fool the Guard entry costs ${ARENA_PRICE_CENTS} cent in pieUSD on Kite testnet (${config.payments.network}). Pay with x402 and resend with a PAYMENT-SIGNATURE header. A rejected entry (4xx) is not settled.`,
-      code: "PAYMENT_REQUIRED",
-    }),
-  });
-}
-
-// Demo seller resource (POST /demo/seller/buy): one Lagos Weather Pack for
-// 0.01 pieUSD on Kite testnet, paid to the same payTo the /demo/seller page
-// shows. Same x402 middleware and Pieverse facilitator as the verdict
-// routes; only the price and payTo differ. The terms come from
-// src/demo-seller.js so the 402 and the page can never drift apart.
-export function requireDemoSellerPayment({ route, cents, payTo, description, terms, requiredBody }) {
-  return paidRoute({ route, cents, payTo, description, terms, requiredBody });
 }
 
 function paidRoute({ route, cents, payTo, description, terms: termsFor, requiredBody }) {
@@ -297,7 +264,7 @@ function paidRoute({ route, cents, payTo, description, terms: termsFor, required
       return res.status(402).json(requiredBody(terms));
     }
     // A header that is not base64 JSON can never verify. Say so plainly,
-    // instead of the generic "check your pieUSD balance" a facilitator
+    // instead of the generic "check your token balance" a facilitator
     // reject gets, and attach the terms again so the caller can retry.
     let decoded = null;
     try { decoded = JSON.parse(Buffer.from(String(signature), "base64").toString("utf8")); } catch {}

@@ -51,7 +51,7 @@ async function readKiteStatus({ fetchImpl = globalThis.fetch, now = () => Date.n
     chain_id: config.kite.chainId,
     rpc_url: config.kite.rpcUrl,
     explorer: config.kite.explorer,
-    asset: { symbol: "pieUSD", address: config.kite.asset, decimals: 18, kitescan: kitescanToken(config.kite.asset) },
+    asset: { symbol: "KITE", native: true, address: null, decimals: 18, note: "native KITE, the Kite testnet gas coin; no token contract" },
   };
   let value;
   const started = now();

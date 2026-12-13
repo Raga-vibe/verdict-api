@@ -34,8 +34,14 @@ const publicUrl = (
   || "http://localhost:3000"
 ).replace(/\/+$/, "");
 
-// pieUSD, the Kite testnet token the x402 payments use.
+// The test token contract the older pay-per-call verdict API (history,
+// docs/history.md) prices its calls in. Not used by the Guard.
 const KITE_TESTNET_TOKEN = "0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A";
+
+// The Guard's only allowed asset: native KITE, the Kite testnet gas coin
+// (18 decimals). It has no token contract, so terms name it with this
+// marker instead of an address.
+export const NATIVE_KITE = "native";
 
 function validAddress(v) {
   const s = String(v || "").trim();
@@ -72,8 +78,9 @@ export const config = {
   guard: {
     graphId: process.env.GUARD_GRAPH_ID || "",
     network: "eip155:2368",
-    assets: (process.env.KITE_TESTNET_ASSETS || KITE_TESTNET_TOKEN).split(",").map((a) => a.trim().toLowerCase()).filter(Boolean),
-    // pieUSD on Kite testnet uses 18 decimals (see payments.decimals).
+    // Native KITE only. Hard-coded on purpose: no env value can add a token.
+    assets: [NATIVE_KITE],
+    // Native KITE uses 18 decimals.
     decimals: 18,
     timeoutMs: Number(process.env.GUARD_GRAPH_TIMEOUT_MS) > 0 ? Number(process.env.GUARD_GRAPH_TIMEOUT_MS) : 60000,
     // Spend cap for the free POST /guard/check: at most this many checks
@@ -98,7 +105,7 @@ export const config = {
     chainId: 2368,
     rpcUrl: process.env.KITE_RPC_URL || "https://rpc-testnet.gokite.ai",
     explorer: "https://testnet.kitescan.ai",
-    asset: KITE_TESTNET_TOKEN,
+    asset: NATIVE_KITE,
   },
   // Fool the Guard arena and the demo seller pages. ARENA_SELLER_PAYTO is
   // the server-owned honest seller address the arena puts in the victim's

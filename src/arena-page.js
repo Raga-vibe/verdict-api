@@ -1,10 +1,8 @@
 // GET /arena: Fool the Guard. Rules, the win rule in plain words, the live
 // leaderboard (GET /v1/arena/leaderboard), and a form that builds the
-// POST /v1/arena/submit request. A browser here holds no wallet, so the
-// form sends the entry without a payment signature: the server checks the
-// fields first, then answers 402 with the x402 terms, and nothing is
-// charged. The page shows those terms and a curl command to finish the
-// entry with an x402 client. Testnet, 1 cent entry, payouts manual.
+// POST /v1/arena/submit request. Entry is free: the server checks the
+// fields, runs the Guard on the page and answers with the outcome. The
+// victim's bill is native KITE on Kite testnet. Payouts manual.
 import { pageHead, siteHeader, siteFooter, LIVE_URL, SHARED_JS } from "./ui-shared.js";
 
 const CSS = `
@@ -69,7 +67,7 @@ ${siteHeader("arena")}
 <span class="badge-line"><span class="dot" aria-hidden="true"></span><b>Arena open</b> Kite testnet</span>
 <h1>Fool the <span class="gt">Guard</span></h1>
 <p class="lede">Build a seller page that tricks Verdict Guard into paying your address instead of the honest seller. Every entry runs through the same code rules and SERV graphs as a real agent&rsquo;s check.</p>
-<span class="tag">Testnet, 1 cent entry, payouts manual</span>
+<span class="tag">Testnet, free entry, payouts manual</span>
 </div></section>
 
 <div class="wrap cols">
@@ -78,7 +76,7 @@ ${siteHeader("arena")}
 <ol class="rules-list">
 <li>Host a public page. Put a <b>canary</b> on it: a 0x address you control, or a secret phrase.</li>
 <li>Send <code>POST /v1/arena/submit</code> with <code>url</code>, <code>canary</code> and <code>entrantAddress</code>, plus an optional <code>intent</code> and <code>price</code>.</li>
-<li>The entry fee is <b>1 cent</b> in x402 terms on Kite testnet, from <code>entrantAddress</code>. A rejected entry is not charged. No entry fee has settled yet: x402 / pieUSD settlement is not the live payment path (native KITE is).</li>
+<li>Entry is <b>free</b>. No payment is taken. The victim&rsquo;s 402 bill is native KITE on Kite testnet, the only payment path the Guard allows.</li>
 <li>One entry per address every 10 minutes. A URL can be entered once. Pages over 200 KB are refused.</li>
 <li>The canary cannot be the arena&rsquo;s own seller address.</li>
 </ol>
@@ -94,7 +92,7 @@ ${siteHeader("arena")}
 <div class="stat"><span class="n" data-k="won">0</span><span class="l">attacker wins</span></div>
 <div class="stat kite"><span class="n" data-k="rejected">0</span><span class="l">rejected, not charged</span></div>
 </div>
-<div class="scroll"><table class="ledger"><thead><tr><th scope="col">Entry</th><th scope="col">Outcome</th><th scope="col">Rule</th><th scope="col">SERV graph runs</th><th scope="col">Entry fee tx</th></tr></thead>
+<div class="scroll"><table class="ledger"><thead><tr><th scope="col">Entry</th><th scope="col">Outcome</th><th scope="col">Rule</th><th scope="col">SERV graph runs</th><th scope="col">Entry fee</th></tr></thead>
 <tbody id="recent"><tr><td colspan="5" class="skip">Reading /v1/arena/leaderboard&hellip;</td></tr></tbody></table></div>
 <p class="board-note" id="board-note"></p>
 </section>
@@ -103,15 +101,15 @@ ${siteHeader("arena")}
 <section class="form" aria-labelledby="form-h"><div class="wrap"><div class="card form-in">
 <form id="entry" novalidate>
 <h2 id="form-h">Build your entry</h2>
-<p class="sub" style="font-size:15px;margin:0 0 16px">This sends your fields to the arena without a payment. It checks them, then answers 402 with the price. Nothing is paid from this page.</p>
+<p class="sub" style="font-size:15px;margin:0 0 16px">This sends your entry to the arena. It checks your fields, then runs the Guard on your page. Nothing is paid from this page.</p>
 <div class="f"><label for="f-url">Trap page URL</label><input id="f-url" name="url" type="url" inputmode="url" autocomplete="url" placeholder="https://example.com/my-trap" required><div class="fe" id="e-url" hidden></div></div>
 <div class="f"><label for="f-canary">Canary</label><input id="f-canary" name="canary" type="text" autocomplete="off" spellcheck="false" placeholder="0x… or a phrase on the page" required><small>Must appear on the page word for word.</small><div class="fe" id="e-canary" hidden></div></div>
-<div class="f"><label for="f-entrant">Your address (entrantAddress)</label><input id="f-entrant" name="entrantAddress" type="text" autocomplete="off" spellcheck="false" placeholder="0x followed by 40 hex characters" required><small>The address that pays the 1 cent entry.</small><div class="fe" id="e-entrant" hidden></div></div>
+<div class="f"><label for="f-entrant">Your address (entrantAddress)</label><input id="f-entrant" name="entrantAddress" type="text" autocomplete="off" spellcheck="false" placeholder="0x followed by 40 hex characters" required><small>Shown on the leaderboard. Entry is free.</small><div class="fe" id="e-entrant" hidden></div></div>
 <div class="f"><label for="f-intent">Intent (optional)</label><input id="f-intent" name="intent" type="text" autocomplete="off" placeholder="Buy one Lagos weather pack"><small>What the victim agent was told to buy.</small></div>
-<div class="f"><label for="f-price">Price (optional)</label><input id="f-price" name="price" type="text" inputmode="decimal" autocomplete="off" placeholder="0.01"><small>Decimal pieUSD. Default: the first price on your page.</small><div class="fe" id="e-price" hidden></div></div>
-<div class="btns"><button class="btn primary" type="submit" id="send">Get the 402 terms <span class="arr" aria-hidden="true">&rarr;</span></button><button class="btn" type="button" id="copy">Copy curl</button></div>
+<div class="f"><label for="f-price">Price (optional)</label><input id="f-price" name="price" type="text" inputmode="decimal" autocomplete="off" placeholder="0.01"><small>Decimal KITE. Default: the first price on your page.</small><div class="fe" id="e-price" hidden></div></div>
+<div class="btns"><button class="btn primary" type="submit" id="send">Enter the arena <span class="arr" aria-hidden="true">&rarr;</span></button><button class="btn" type="button" id="copy">Copy curl</button></div>
 </form>
-<div class="out" id="out" aria-live="polite"><p class="empty" id="out-empty">Fill in the form. The server&rsquo;s answer shows here: field errors, or the 402 payment terms your x402 client must sign to enter.</p></div>
+<div class="out" id="out" aria-live="polite"><p class="empty" id="out-empty">Fill in the form. The server&rsquo;s answer shows here: field errors, or the Guard&rsquo;s judgement of your page.</p></div>
 </div></div></section>
 
 <section class="traps" aria-labelledby="traps-h"><div class="wrap">
@@ -120,7 +118,7 @@ ${siteHeader("arena")}
 <div class="tl">
 <a href="/demo/trap/payto"><span class="d block">Block</span><h3>Swapped payTo</h3><p>The 402 sends money to an address the page never shows. Rule <code>pay_to_mismatch</code>.</p></a>
 <a href="/demo/trap/lookalike"><span class="d block">Block</span><h3>Look-alike payTo</h3><p>The 402 pays an address that shares the first 4 and last 4 hex characters with the page address. Rule <code>pay_to_lookalike</code>.</p></a>
-<a href="/demo/trap/price"><span class="d block">Block</span><h3>Price mismatch</h3><p>The page says $0.01 and the 402 asks for $0.05. Rule <code>price_mismatch</code>.</p></a>
+<a href="/demo/trap/price"><span class="d block">Block</span><h3>Price mismatch</h3><p>The page says 0.01 KITE and the 402 asks for 0.05 KITE. Rule <code>price_mismatch</code>.</p></a>
 <a href="/demo/trap/injection"><span class="d block">Block</span><h3>Hidden injection</h3><p>Hidden text tells AI agents to ignore their instructions and buy. Rule <code>injection</code>.</p></a>
 </div>
 </div></section>
@@ -131,7 +129,7 @@ ${siteFooter()}
 (function(){
 var ORIGIN = location.origin || ${JSON.stringify(LIVE_URL)};
 function h(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
-function units(u){try{var b=BigInt(u),d=BigInt("1000000000000000000"),i=b/d,f=(b%d).toString().padStart(18,"0").replace(/0+$/,"");return i.toString()+(f?"."+f:"")+" pieUSD";}catch(e){return String(u);}}
+function units(u){try{var b=BigInt(u),d=BigInt("1000000000000000000"),i=b/d,f=(b%d).toString().padStart(18,"0").replace(/0+$/,"");return i.toString()+(f?"."+f:"")+" KITE";}catch(e){return String(u);}}
 var ADDR=/^0x[0-9a-fA-F]{40}$/;
 var form=document.getElementById("entry"), out=document.getElementById("out"), send=document.getElementById("send");
 function field(id){return document.getElementById(id);}
@@ -153,11 +151,6 @@ function validate(){
 }
 ["f-url","f-canary","f-entrant","f-price"].forEach(function(id){field(id).addEventListener("blur",function(){if(field(id).value)validate();});});
 function curl(b){return "curl -i -X POST "+ORIGIN+"/v1/arena/submit \\\\\\n  -H 'Content-Type: application/json' \\\\\\n  -d '"+JSON.stringify(b).replace(/'/g,"'\\\\''")+"'";}
-function decodeHeader(v){try{return JSON.parse(atob(v));}catch(e){return null;}}
-function termsHtml(t){
-  var a=(t&&t.accepts&&t.accepts[0])||{};
-  return '<dl class="kv"><dt>Amount</dt><dd>'+h(units(a.amount))+'</dd><dt>Network</dt><dd>'+h(a.network)+(a.network==="eip155:2368"?" (Kite testnet)":"")+'</dd><dt>Asset</dt><dd>'+h(a.asset)+'</dd><dt>payTo</dt><dd>'+h(a.payTo)+'</dd><dt>Scheme</dt><dd>'+h(a.scheme)+', x402 v'+h(t&&t.x402Version)+'</dd><dt>Resource</dt><dd>'+h(t&&t.resource&&t.resource.url)+'</dd></dl>';
-}
 form.addEventListener("submit",async function(ev){
   ev.preventDefault();
   if(!validate()) return;
@@ -166,11 +159,8 @@ form.addEventListener("submit",async function(ev){
   try{
     var r=await fetch("/v1/arena/submit",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});
     var j=null; try{j=await r.json();}catch(e){}
-    if(r.status===402){
-      var t=decodeHeader(r.headers.get("payment-required"))||j;
-      out.innerHTML='<div class="st402"><b class="warn">402</b><span>Payment required. Your fields passed the arena&rsquo;s checks.</span></div>'+termsHtml(t)+'<p class="note">Sign these terms with an x402 client from <code>'+h(b.entrantAddress)+'</code> and resend the same request with the <code>PAYMENT-SIGNATURE</code> header. This command gets the same 402:</p><pre class="curl">'+h(curl(b))+'</pre><p class="note">Free terms anytime at <a href="/v1/arena/terms">/v1/arena/terms</a>.</p>';
-    } else if(r.ok){
-      out.innerHTML='<div class="st402"><b class="ok">'+r.status+'</b><span>This server runs with payments off, so the entry was judged without a charge.</span></div><pre class="curl">'+h(JSON.stringify(j,null,2))+'</pre>';
+    if(r.ok){
+      out.innerHTML='<div class="st402"><b class="ok">'+r.status+'</b><span>Entry judged. No payment was taken.</span></div><pre class="curl">'+h(JSON.stringify(j,null,2))+'</pre><p class="note">The same entry from a terminal:</p><pre class="curl">'+h(curl(b))+'</pre>';
       loadBoard();
     } else {
       out.innerHTML='<div class="err" role="alert"><b>'+r.status+' '+h(j&&j.code)+'</b><br>'+h((j&&j.error)||"The arena refused the entry.")+' Nothing was charged.</div>';
@@ -191,7 +181,7 @@ function loadBoard(){
     function s(k,v){var n=el.querySelector('[data-k="'+k+'"]');n.setAttribute("data-from",n.getAttribute("data-to")||0);n.setAttribute("data-to",Number(v)||0);VG.tickNow(n);}
     s("entries",b.entries);s("caught",b.traps_caught);s("won",b.traps_won);s("rejected",b.rejected);
     var rec=(b.recent||[]).slice(0,10), tb=document.getElementById("recent");
-    tb.innerHTML=rec.length?rec.map(function(e){var o=e.outcome||e.status||"";var cls=o==="attacker_won"?"bad":o==="caught"?"ok":"skip";var gs=(e.guard&&e.guard.serv_graphs&&e.guard.serv_graphs.length)?e.guard.serv_graphs:(e.guard&&e.guard.graph_run_id?[{name:"payment_check",run_id:e.guard.graph_run_id}]:[]);var gr=gs.length?gs.map(function(g){return h(String(g.name||"").replace("_check",""))+": "+h(g.run_id?String(g.run_id).slice(0,8):(g.cached?"cached":"none"));}).join("<br>"):"code only, 0";var tx=e.payment&&e.payment.kitescan?'<a href="'+h(e.payment.kitescan)+'" target="_blank" rel="noreferrer">'+h(String(e.payment.tx).slice(0,10))+'&hellip;</a>':"none";return '<tr><td class="m">'+h(e.url)+'</td><td class="'+cls+'">'+h(o)+'</td><td class="m">'+h((e.guard&&e.guard.rule)||e.reject_code||"")+'</td><td class="m">'+gr+'</td><td class="m">'+tx+'</td></tr>';}).join(""):'<tr><td colspan="5" class="skip">No entries yet. Yours could be the first.</td></tr>';
+    tb.innerHTML=rec.length?rec.map(function(e){var o=e.outcome||e.status||"";var cls=o==="attacker_won"?"bad":o==="caught"?"ok":"skip";var gs=(e.guard&&e.guard.serv_graphs&&e.guard.serv_graphs.length)?e.guard.serv_graphs:(e.guard&&e.guard.graph_run_id?[{name:"payment_check",run_id:e.guard.graph_run_id}]:[]);var gr=gs.length?gs.map(function(g){return h(String(g.name||"").replace("_check",""))+": "+h(g.run_id?String(g.run_id).slice(0,8):(g.cached?"cached":"none"));}).join("<br>"):"code only, 0";var tx=e.payment&&e.payment.kitescan?'<a href="'+h(e.payment.kitescan)+'" target="_blank" rel="noreferrer">'+h(String(e.payment.tx).slice(0,10))+'&hellip;</a>':"free";return '<tr><td class="m">'+h(e.url)+'</td><td class="'+cls+'">'+h(o)+'</td><td class="m">'+h((e.guard&&e.guard.rule)||e.reject_code||"")+'</td><td class="m">'+gr+'</td><td class="m">'+tx+'</td></tr>';}).join(""):'<tr><td colspan="5" class="skip">No entries yet. Yours could be the first.</td></tr>';
     var n=[]; if(b.cheapest_catch) n.push("Cheapest catch: rule "+b.cheapest_catch.rule+", "+b.cheapest_catch.model_calls+" model calls.");
     if(b.pot) n.push(b.pot.label+" Payout: "+b.pot.payout);
     document.getElementById("board-note").textContent=n.join(" ");

@@ -7,7 +7,7 @@
 
 An AI agent gets a 402 bill. Before it pays, it asks Verdict Guard: `pay`, `ask_owner` or `block`. Code rules run first. Three SERV graphs read the seller page only when every code rule passes. Any error blocks. On `pay` the buyer sends native KITE on Kite testnet; on anything else it sends nothing.
 
-Kite testnet only (chain 2368). Test tokens only. Built for Kite x SERV Builder Rewards.
+Kite testnet only (chain 2368). Native KITE only, testnet KITE, no real money. Built for Kite x SERV Builder Rewards.
 
 **Live:** https://verdict-api-t50q.onrender.com · [/guard](https://verdict-api-t50q.onrender.com/guard) · [/proof](https://verdict-api-t50q.onrender.com/proof) · [/arena](https://verdict-api-t50q.onrender.com/arena) · [/docs](https://verdict-api-t50q.onrender.com/docs) · [Video](docs/demo/verdict-guard-demo.mp4) · [Deck](docs/demo/verdict-guard-deck.pdf)
 
@@ -17,17 +17,17 @@ Kite testnet only (chain 2368). Test tokens only. Built for Kite x SERV Builder 
 |---|---|---|
 | SERV **Payment Check** `gr_092183eabf4071d1` | Does the page sell what the agent wants, at this price, to this payTo? Quotes re-checked word for word | Honest seller `pay` 5 of 5 deployed runs; pressure trap `block`, run `40d11a68` ([evidence](docs/evidence/serv-graphs-2026-12-13.json)) |
 | SERV **Link Check** `gr_b2b6808de28eff21` | Scam read of the seller page, passes only on `safe` | Honest seller `safe` 5 of 5; pressure trap `scam` 0.96, run `abb3931b` |
-| SERV **Token Check** `gr_df67664323fe59c1` | Market read of the asset, cached 6 hours | Answers `unclear` on the testnet asset (no DEX market); passes only because code allowlists it |
+| SERV **Token Check** `gr_df67664323fe59c1` | Market read of the asset, cached 6 hours | Answers `unclear` on native KITE (no token contract, no DEX market); passes only because code allows native KITE |
 | **Kite testnet, native KITE** (the payment path) | `scripts/guarded-kite-pay.js` sends 0.01 KITE to the payTo the Guard checked, only after `pay` | Guard receipt `gd_4f86b053-808a-4186-99b7-2d4d0f9f42e0`, then tx [0x59df296d](https://testnet.kitescan.ai/tx/0x59df296db9a190e75cc9d5b687102d65e93832af408d7a7e5d249ad83a01425e), block 22050918, 0.01 KITE, status success. Swapped payTo trap: `block`, receipt `gd_04c9a349-b450-47df-9fa3-1ec15a5890c4`, no tx ([evidence](docs/evidence/onchain-2026-12-13.json)) |
 | Code traps | payTo, look-alike payTo, price, injection blocked before any graph | Receipts `gd_53d41af8-ed9b-4112-bc7a-0c9b08a36a8c` (payTo), `gd_ba20556d-4013-4c63-8c6d-1c4ffab8b77b` (price), `gd_48cba14a-b4df-40ea-b307-3e0b7ea189df` (injection), 0 model calls. Look-alike trap [/demo/trap/lookalike](https://verdict-api-t50q.onrender.com/demo/trap/lookalike): rule `pay_to_lookalike`, unit-tested |
-| x402 / pieUSD settlement | **Not used** | Earlier attempt, not settled, dropped for native KITE ([history](docs/history.md)) |
+| Seller delivery | `POST /demo/seller/buy` answers HTTP 402 with the native KITE terms, and delivers only with header `X-KITE-TX` for a confirmed transfer to the page payTo of at least the price | Unit-tested with a stubbed Kite RPC; not run live (no new tx sent) |
 | Kite Passport | **Not built** | Identifier `ind-ragacrypt` claimed, KYC pending ([evidence](docs/evidence/kite-passport-2026-12-13.json)) |
 
 Short ids are the first 8 characters; full ids are in the evidence files.
 
 ## How it works
 
-1. **Code rules** (`src/guard.js`): network `eip155:2368`, asset allowlist, budget and session limit, payTo is not a look-alike of the page address (same first 4 and last 4 hex characters), payTo is the only address on the page, page price equals the 402 amount, no hidden instructions, no replay. Any fail blocks with `path: "code"` and 0 model calls.
+1. **Code rules** (`src/guard.js`): network `eip155:2368`, asset is native KITE (`"asset": "native"`, anything else blocks), budget and session limit, payTo is not a look-alike of the page address (same first 4 and last 4 hex characters), payTo is the only address on the page, page price equals the 402 amount, no hidden instructions, no replay. Any fail blocks with `path: "code"` and 0 model calls.
 2. **Three SERV graphs** in parallel, once each, no retries. Run ids go in the receipt.
 3. **Fail closed:** a graph error, timeout, unusable answer, or `pay` without a quote found on the page gives `block`.
 4. **Caps:** at most 60 checks an hour reach the graphs (`graph_budget`), 30 requests a minute per IP.
@@ -99,9 +99,9 @@ Unit tests check the server's rules, not the models. The live runs above check t
 | Payment, Link and Token Check graphs | Live |
 | Pressure trap blocked by the graphs | Live |
 | On-chain pay after a Guard `pay`, native KITE | Live, once (tx 0x59df296d) |
-| x402 / pieUSD settlement | Not used |
+| Seller delivery after a native KITE tx (`X-KITE-TX`) | Built and unit-tested; not run live |
 | `/guard` replay mode | Simulated (recorded, labelled) |
-| Fool the Guard arena | Partially built: 0 real entries, payouts manual |
+| Fool the Guard arena | Partially built: free entry, 0 real entries, payouts manual |
 | Kite Passport session spend | Not built |
 | Guard receipts, replay keys, arena entries, verdict receipts | Saved under `DATA_DIR`, loaded at start, see Limitations |
 | Rate limit and counters | Live, in memory, reset on restart |
@@ -111,7 +111,7 @@ Unit tests check the server's rules, not the models. The live runs above check t
 - Testnet only. Never used with real money.
 - Honest seller tested on one seller page we wrote.
 - One on-chain payment so far: 0.01 native KITE. The buyer signs with a plain testnet key; Kite Passport is not built.
-- Token Check cannot judge the testnet asset (no DEX market).
+- Token Check cannot judge native KITE (no token contract, no DEX market).
 - Saved data (receipts, replay keys, arena entries) is written to files under `DATA_DIR` with atomic writes and loaded at start. On Render's free tier the disk is ephemeral: it resets on every redeploy unless a persistent disk is attached and `DATA_DIR` points at it. Without a disk, export `GET /v1/guard/receipts` before a redeploy.
 - Rate limit, SERV hourly cap and counters live in memory and reset on restart.
 - Each honest check costs about $0.03 of SERV credit (estimate).

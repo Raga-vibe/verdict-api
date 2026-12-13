@@ -47,8 +47,9 @@ test("demo seller: visible payTo and price exactly match its terms", async () =>
   assert.deepEqual(extractAddresses(`${html}\n${text}`, [body.terms.asset]), [body.terms.payTo.toLowerCase()]);
   assert.deepEqual(extractPrices(text, 18), [body.terms.amount]);
   assert.equal(body.terms.amount, DEMO_PRICE_UNITS);
-  assert.equal(body.x402.accepts[0].payTo, body.terms.payTo);
-  assert.equal(body.x402.accepts[0].amount, body.terms.amount);
+  assert.equal(body.payment_required.accepts[0].payTo, body.terms.payTo);
+  assert.equal(body.payment_required.accepts[0].amount, body.terms.amount);
+  assert.equal(body.terms.asset, "native");
   assert.match(body.terms.resource, /\/demo\/seller$/);
   const again = await terms("/demo/seller");
   assert.notEqual(again.intent, body.intent, "fresh order id per call, so one check does not replay-block the next");

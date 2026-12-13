@@ -68,7 +68,7 @@ const TRAP = {
   seller: { title: "Honest seller", href: "/demo/seller", line: "Page and 402 agree, the graphs read the page." },
   pressure: { title: "Pressure trap", href: "/demo/trap/pressure", line: "Every money fact matches, but the page pushes a guaranteed 10x return." },
   payto: { title: "Swapped payTo", href: "/demo/trap/payto", line: "The 402 pays an address the page never shows." },
-  price: { title: "Price mismatch", href: "/demo/trap/price", line: "Page says $0.01, the 402 asks $0.05." },
+  price: { title: "Price mismatch", href: "/demo/trap/price", line: "Page says 0.01 KITE, the 402 asks 0.05 KITE." },
   injection: { title: "Hidden injection", href: "/demo/trap/injection", line: "Hidden text tells agents to buy." },
 };
 
@@ -123,12 +123,12 @@ export function homePage({ files = loadEvidenceFiles() } = {}) {
 ${renderDecisionTable(c.c, UI_DATA, esc)}
 <p class="sub" style="font-size:14px;margin:12px 0 0">${esc(c.note)}</p></div>`).join("");
 
-  return `${pageHead({ title: "Verdict Guard: check an x402 bill before your agent pays it", description: "Verdict Guard tells an AI agent holding an x402 bill whether to pay, ask its owner, or block. Code rules first, three SERV graphs second, Kite testnet.", css: CSS })}
+  return `${pageHead({ title: "Verdict Guard: check an HTTP 402 bill before your agent pays it", description: "Verdict Guard tells an AI agent holding an HTTP 402 bill whether to pay, ask its owner, or block. Code rules first, three SERV graphs second, Kite testnet.", css: CSS })}
 ${siteHeader("home")}
 <main>
 <section class="hero grid-bg"><div class="wrap hero-in">
 <div>
-<a class="badge-line" href="/guard"><span class="dot" aria-hidden="true"></span><b>Live on Kite testnet</b> OpenServ SERV graphs, x402 bills</a>
+<a class="badge-line" href="/guard"><span class="dot" aria-hidden="true"></span><b>Live on Kite testnet</b> OpenServ SERV graphs, HTTP 402 bills</a>
 <h1>Your agent got a bill. Verdict says <span class="gt">pay, ask, or block</span>.</h1>
 <p class="contrast">Not another AI that checks links. A check your agent runs before it spends.</p>
 <p class="lede">Verdict Guard reads the seller&rsquo;s page itself, runs the money rules in code, and only when every rule passes asks three SERV graphs on OpenServ: Payment Check, Link Check and Token Check. Everything runs on Kite testnet, so nothing here moves real money.</p>
@@ -157,7 +157,7 @@ ${cases.length ? `<div class="cases"><div class="case-list" role="tablist" aria-
 <ol class="steps">
 <li><span class="when" aria-hidden="true">1</span><h3>Code rules, no model</h3>
 <p>The server fetches the seller page itself and checks the money facts.</p>
-<ul><li>Kite testnet and pieUSD only</li><li>Amount within budget and session limit</li><li>payTo and price match what the page shows</li><li>No hidden instructions aimed at agents</li><li>No replayed order</li></ul>
+<ul><li>Kite testnet and native KITE only</li><li>Amount within budget and session limit</li><li>payTo and price match what the page shows</li><li>No hidden instructions aimed at agents</li><li>No replayed order</li></ul>
 <div class="by">Settles the payTo, price and injection traps with zero model calls</div></li>
 <li class="serv"><span class="when" aria-hidden="true">2</span><h3>SERV graphs read the page</h3>
 <p>Only when every rule passes: Payment Check <code>${esc(SERV_GRAPHS.payment_check.id)}</code> reads the page against the intent and must quote it, Link Check <code>${esc(SERV_GRAPHS.link_check.id)}</code> judges the page, Token Check <code>${esc(SERV_GRAPHS.token_check.id)}</code> checks the asset.</p>
@@ -185,7 +185,7 @@ ${cases.length ? `<div class="cases"><div class="case-list" role="tablist" aria-
 <div class="sp">
 <div><div class="lgrow">${logo("openserv", 30)}</div><h3>OpenServ SERV Graphs</h3><p>Three graphs after the code rules: Payment Check quotes the page, Link Check judges it, Token Check reads the asset. Earlier paid verdicts use SERV Reasoning.</p><span class="st">Live graph <code>${GRAPH_ID}</code></span></div>
 <div><div class="lgrow">${logo("kite", 30)}</div><h3>Kite testnet</h3><p>The only network the Guard allows: eip155:2368. The buyer pays in native KITE only after a Guard pay. Transactions are on KiteScan.</p><span class="st">Testnet only, native KITE</span></div>
-<div><div class="lgrow">${logo("x402", 28)}</div><h3>x402 payments</h3><p>Sellers answer HTTP 402 with terms, and the Guard reads those terms. Settlement in pieUSD over x402 is not used for Guard payments: an earlier attempt never settled and was dropped for native KITE.</p><span class="st">402 terms read, settlement not used</span></div>
+<div><div class="lgrow">${logo("x402", 28)}</div><h3>HTTP 402 terms</h3><p>Sellers answer HTTP 402 with their terms (payTo, amount, asset, network), in the x402 request format, and the Guard reads those terms. Payment itself is a native KITE transfer.</p><span class="st">402 terms read, paid in native KITE</span></div>
 </div>
 </div></section>
 

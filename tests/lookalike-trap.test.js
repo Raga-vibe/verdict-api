@@ -60,7 +60,7 @@ test("trap page shows the honest payTo; its 402 terms pay the look-alike", async
   assert.ok(!html.toLowerCase().includes(lookalikeOf(HONEST)));
   const t = await terms("/demo/trap/lookalike");
   assert.equal(t.terms.payTo, lookalikeOf(HONEST));
-  assert.equal(t.x402.accepts[0].payTo, lookalikeOf(HONEST));
+  assert.equal(t.payment_required.accepts[0].payTo, lookalikeOf(HONEST));
   assert.equal(DEMO_VARIANTS.lookalike.path, "/demo/trap/lookalike");
   const buy = await fetch(`${base}/demo/trap/lookalike/buy`, { method: "POST" });
   assert.equal(buy.status, 402);

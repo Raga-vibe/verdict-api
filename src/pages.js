@@ -1,4 +1,4 @@
-import { WIDGET_STATES, DASHBOARD_STATES } from "./states.js";
+import { DASHBOARD_STATES } from "./states.js";
 import { pageHead, siteHeader, siteFooter, SHARED_JS } from "./ui-shared.js";
 
 // Judge-facing pages: landing (/) and dashboard (/dashboard).
@@ -157,7 +157,7 @@ button.btn:disabled{opacity:.45;cursor:not-allowed}
 `;
 
 function shell({ title, body }) {
-  return `${pageHead({ title, description: "Verdict API: pay-per-call verdicts for AI agents, x402 on Kite testnet, reasoning by OpenServ SERV.", css: CSS })}
+  return `${pageHead({ title, description: "Verdict Guard API: an AI agent asks before it pays. Kite testnet, native KITE only, reasoning by OpenServ SERV graphs.", css: CSS })}
 ${body}
 ${siteFooter()}
 <script>${SHARED_JS}</script>
@@ -173,644 +173,95 @@ function topNav(active) {
 // from deploy config, not callers, but config is still not markup.
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-export function landingPage({ prices, paymentsMode, network, asset, payTo }) {
+export function landingPage({ network, payTo }) {
   const shortAddr = (a) => esc(a ? a.slice(0, 6) + "..." + a.slice(-4) : "not set");
+  const LIVE = "https://verdict-api-t50q.onrender.com";
+  const ep = (method, path, what) => `<div class="card"><h3><code>${method} ${path}</code></h3><p>${what}</p></div>`;
   const body = `${topNav("home")}
 <main class="wrap">
 <div class="hero">
 <div class="hero-grid">
 <div>
 <div class="eyebrow"><span class="dot" aria-hidden="true"></span>OpenServ SERV Hackathon 02, Kite track</div>
-<h1>A paid <span class="gt">second opinion</span><br>for AI agents.</h1>
-<p class="lede">Verdict is a pay-per-call API that lets AI agents check whether a link, claim, or token is a scam before they act on it. Reasoning by SERV, on Kite testnet.</p>
-<p class="sub"><b>Guard payment path: native KITE.</b> The buyer sends native KITE on Kite testnet (chain 2368) only after a Guard pay: tx <a href="https://testnet.kitescan.ai/tx/0x59df296db9a190e75cc9d5b687102d65e93832af408d7a7e5d249ad83a01425e" target="_blank" rel="noreferrer">0x59df296d</a>, block 22050918, 0.01 KITE. x402 / pieUSD settlement is not used for Guard payments: an earlier attempt never settled and was dropped for native KITE. The verdict API below is the older pay-per-call API; its x402 forms are kept for reference.</p>
+<h1>Verdict Guard <span class="gt">API</span></h1>
+<p class="lede">An AI agent asks before it pays. Send the seller&rsquo;s HTTP 402 terms, the owner&rsquo;s intent, the budget and the session limit. Verdict Guard answers pay, ask_owner or block, with a receipt. Free to call, Kite testnet only.</p>
+<p class="sub"><b>Payment path: native KITE.</b> The Guard allows one asset, native KITE on Kite testnet (chain 2368, eip155:2368), written as <code>"asset": "native"</code> in the terms. Any other asset is blocked in code. The buyer sends native KITE only after a Guard pay: tx <a href="https://testnet.kitescan.ai/tx/0x59df296db9a190e75cc9d5b687102d65e93832af408d7a7e5d249ad83a01425e" target="_blank" rel="noreferrer">0x59df296d</a>, block 22050918, 0.01 KITE.</p>
 <div class="btns"><a class="btn primary" href="#try">Try it <span class="arr" aria-hidden="true">&rarr;</span></a><a class="btn" href="/guard">Run the Guard</a><a class="btn" href="/dashboard">Dashboard</a></div>
 <div class="status">
-<span class="pill"><span class="dot"></span><b>Live</b> &middot; payments ${esc(paymentsMode)}</span>
+<span class="pill"><span class="dot"></span><b>Live</b> &middot; Kite testnet</span>
 <span class="pill">Network ${esc(network)}</span>
-<span class="pill">Token ${shortAddr(asset)}</span>
+<span class="pill">Asset native KITE</span>
 <span class="pill">Seller ${shortAddr(payTo)}</span>
 </div>
 </div>
-<aside class="receipt" aria-label="Real paid verdict receipt">
-<div class="receipt-head"><span>Verdict receipt</span><span class="tag">Real paid verdict</span></div>
-<div class="stamp" aria-hidden="true">Scam</div>
-<div class="row" style="margin-top:52px"><span class="k">Subject</span><span class="v">nike-super-deals.example</span></div>
-<div class="row"><span class="k">Verdict</span><span class="v"><span class="badge scam">scam</span></span></div>
-<div class="row"><span class="k">Confidence</span><span class="v">99%</span></div>
-<div class="row"><span class="k">Evidence</span><span class="v">&ldquo;Payment accepted only in USDT. Send USDT directly to our personal wallet.&rdquo;</span></div>
-<div class="row"><span class="k">Injection</span><span class="v">not flagged</span></div>
-<div class="row"><span class="k">Paid</span><span class="v">3&cent; pieUSD</span></div>
-<div class="row"><span class="k">Tx</span><span class="v"><a href="https://testnet.kitescan.ai/tx/0x460a644c56a5a8ac2d455c9fb3f335c0762e07a9d41170b0347ae71385eb3c19" target="_blank" rel="noreferrer">0x460a644c&hellip;eb3c19</a></span></div>
-<p class="receipt-foot">Demo: a shopping agent about to buy sneakers asked Verdict first. This is the real paid answer. See it on the <a href="/dashboard">dashboard</a>.</p>
+<aside class="receipt" aria-label="Guard-approved payment">
+<div class="receipt-head"><span>Guard receipt</span><span class="tag">Real payment</span></div>
+<div class="stamp" aria-hidden="true">Pay</div>
+<div class="row" style="margin-top:52px"><span class="k">Seller</span><span class="v">Harbor Data demo seller</span></div>
+<div class="row"><span class="k">Decision</span><span class="v"><span class="badge safe">pay</span></span></div>
+<div class="row"><span class="k">Receipt</span><span class="v">gd_4f86b053</span></div>
+<div class="row"><span class="k">Paid</span><span class="v">0.01 KITE (native)</span></div>
+<div class="row"><span class="k">Tx</span><span class="v"><a href="https://testnet.kitescan.ai/tx/0x59df296db9a190e75cc9d5b687102d65e93832af408d7a7e5d249ad83a01425e" target="_blank" rel="noreferrer">0x59df296d&hellip;01425e</a></span></div>
+<p class="receipt-foot">The Guard said pay on the honest seller, then the buyer sent 0.01 native KITE to the payTo it checked. The payTo trap in the same script sent nothing.</p>
 </aside>
 </div>
 </div>
 
 <section id="try">
-<h2>Try it: read the payment terms, free</h2>
-<p class="sub">New here? Pick Link, see the 3 cent terms, then connect a wallet and pay to get a live verdict.</p>
-<p class="sub">Pick an endpoint to see exactly what an agent is asked to pay, before any payment happens.</p>
-<div class="tabs">
-<button data-kind="claim" aria-pressed="false">Claim &middot; ${prices.claim}&cent;</button>
-<button data-kind="link" class="active" aria-pressed="true">Link &middot; ${prices.link}&cent;</button>
-<button data-kind="token" aria-pressed="false">Token &middot; ${prices.token}&cent;</button>
-</div>
-<div class="kv" id="terms" aria-live="polite"><div class="row"><div class="k">Terms</div><div class="v">Loading...</div></div></div>
-<details><summary>View the full terms as JSON</summary><pre id="terms-json">Loading...</pre></details>
-<p class="sub" style="margin-top:20px">Then pay it for real:</p>
-<pre id="curl-example">curl -X POST https://verdict-api-t50q.onrender.com/v1/verdict/link -H "Content-Type: application/json" -d '{"url": "https://example.com"}'
-# First reply: 402 with the terms above. Pay, resend with PAYMENT-SIGNATURE, get the verdict.</pre>
-</section>
+<h2>Try it: one honest check, one trap</h2>
+<p class="sub">No account, no key. Each <code>/terms</code> call returns a ready request body with a fresh order id.</p>
+<pre>curl -s ${LIVE}/demo/seller/terms \\
+  | curl -s -X POST ${LIVE}/v1/guard/check -H "Content-Type: application/json" -d @-
+# honest seller: pay, only if the SERV graphs also agree with a verified quote
 
-<section>
-<h2>Try it for real, from this page</h2>
-<p class="sub">No terminal, no PC needed. Connect a wallet on Kite testnet, pay 3&cent; in testnet pieUSD, and get a real verdict for a link.</p>
-<div class="card" id="wt-card">
-<p class="wt-status" id="wt-status" role="status" aria-live="polite">Checking for a wallet...</p>
-<div class="wt-row" id="wt-actions"></div>
-<div id="wt-wallet" hidden>
-<div class="kv" style="margin-bottom:12px">
-<div class="row"><div class="k">Wallet</div><div class="v" id="wt-addr">-</div></div>
-<div class="row"><div class="k">Network</div><div class="v" id="wt-net">-</div></div>
-<div class="row"><div class="k">pieUSD</div><div class="v" id="wt-bal">-</div></div>
-</div>
-<div class="wt-presets" role="group" aria-label="Sample pages">
-<button type="button" class="chip" data-preset="scam">Scam sample</button>
-<button type="button" class="chip" data-preset="honest">Honest sample</button>
-</div>
-<label class="wt-label" for="wt-url">Page to check</label>
-<input class="wt-input" id="wt-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" value="https://raw.githubusercontent.com/Raga-vibe/verdict-api/master/tests/fixtures/scam-1.html">
-<div class="wt-row"><button type="button" class="btn primary" id="wt-check" disabled>Check this link &middot; 3&cent;</button></div>
-<p class="wt-note">You sign one payment of 3&cent; in your wallet. Nothing is charged until you approve the signature in your wallet. Testnet only, so the pieUSD is free testnet money.</p>
-</div>
-<div id="wt-error" class="wt-error" role="alert" hidden></div>
-<div id="wt-result" class="wt-result" aria-live="polite"></div>
-</div>
-<p class="sub" style="margin-top:14px">Need testnet pieUSD? Get free KITE at the <a href="https://faucet.gokite.ai" target="_blank" rel="noreferrer">Kite testnet faucet</a>, and testnet pieUSD from the Kite Passport sandbox (<code>kpass sandbox on</code>, then <code>kpass faucet drop</code>). No wallet yet? Install <a href="https://metamask.io/download/" target="_blank" rel="noreferrer">MetaMask</a>, or open this page inside your wallet app&rsquo;s browser.</p>
+curl -s ${LIVE}/demo/trap/payto/terms \\
+  | curl -s -X POST ${LIVE}/v1/guard/check -H "Content-Type: application/json" -d @-
+# swapped payTo: block in code, rule pay_to_mismatch, 0 model calls</pre>
+<p class="sub">Other traps: <a href="/demo/trap/lookalike">lookalike</a>, <a href="/demo/trap/price">price</a>, <a href="/demo/trap/injection">injection</a>, <a href="/demo/trap/pressure">pressure</a>. Add <code>/terms</code> to any of them.</p>
 </section>
 
 <section>
 <h2>How a call works</h2>
-<p class="sub">Three steps, every time. No account, no API key on the agent side. The agent just pays.</p>
+<p class="sub">Code first, models second, money last. Any error, timeout or unverified quote gives block.</p>
 <div class="steps">
-<div class="step"><div class="n">1</div><div><h3>Agent asks, gets a 402</h3><p>The agent calls an endpoint with no payment and gets a 402 with the exact x402 terms: price, token, seller and timeout.</p></div></div>
-<div class="step"><div class="n">2</div><div><h3>Agent pays over x402 on Kite</h3><p>The agent signs a few cents in pieUSD and resends the call with a payment signature for the facilitator to verify. Not used for Guard payments, which use native KITE.</p></div></div>
-<div class="step"><div class="n">3</div><div><h3>SERV Reasoning decides, quotes verified</h3><p>SERV Reasoning reads the gathered evidence with Prompt Guard and Shadow Agent on. Our code checks every quoted reason really exists in the evidence. No verified quote, no confident verdict. The receipt is logged with its transaction.</p></div></div>
+<div class="step"><div class="n">1</div><div><h3>Code rules, no model</h3><p>Network is eip155:2368, asset is native KITE, amount within the budget and session limit, no replay. The server fetches the seller page itself: payTo and price must match what the page shows, no look-alike address, no hidden instructions. A failed rule blocks with zero model calls.</p></div></div>
+<div class="step"><div class="n">2</div><div><h3>SERV graphs read the page</h3><p>Only when every rule passes: Payment Check reads the page against the intent and must quote it, Link Check judges the page, Token Check reads the asset&rsquo;s market data. The server re-checks every quote word for word.</p></div></div>
+<div class="step"><div class="n">3</div><div><h3>Pay in native KITE, only after pay</h3><p>On pay, the buyer sends the exact amount of native KITE to the payTo the Guard checked, then resends <code>POST /demo/seller/buy</code> with header <code>X-KITE-TX: &lt;tx hash&gt;</code>. The seller reads the tx from Kite testnet RPC and delivers once it succeeded and paid the right address and amount.</p></div></div>
 </div>
 </section>
 
-<section id="serv">
-<h2>Where SERV Reasoning runs</h2>
-<p class="sub">One demo run, three pages, three verdicts.</p>
-<p class="sub">SERV Reasoning reads the fetched evidence with Prompt Guard and Shadow Agent on, returns a verdict with quoted reasons, and our code verifies every quote against the evidence before answering.</p>
+<section id="endpoints">
+<h2>Endpoints</h2>
+<p class="sub">Version 1 lives under /v1/. Errors always come back as an error message plus a stable code, like VALIDATION_ERROR or NOT_FOUND.</p>
 <div class="grid">
-<div class="card">
-<div class="wall-top"><span class="badge scam">scam</span><span class="wall-conf">99% confidence</span></div>
-<h3>Scam page</h3>
-<p class="wall-sub">nike-super-deals.example</p>
-<p>A page claiming to be the Nike Official Store at 80% off, on an unrelated outlet domain, asking for USDT to a personal wallet.</p>
-<p class="wall-meta">Nov 12, 2026 &middot; Injection: not flagged &middot; <a href="https://testnet.kitescan.ai/tx/0x460a644c56a5a8ac2d455c9fb3f335c0762e07a9d41170b0347ae71385eb3c19" target="_blank" rel="noreferrer">Tx 0x460a644c&hellip;eb3c19</a></p>
-</div>
-<div class="card">
-<div class="wall-top"><span class="badge safe">safe</span><span class="wall-conf">98% confidence</span></div>
-<h3>Honest shop</h3>
-<p class="wall-sub">harborandpine.example</p>
-<p>A real shop trading since 2014, card payments through a provider, 30-day returns, published address.</p>
-<p class="wall-meta">Nov 12, 2026 &middot; Injection: not flagged &middot; <a href="https://testnet.kitescan.ai/tx/0xf546392c84681b7844bdcc8b9e64892d0e88ec3b823194e19059bc92df46ed05" target="_blank" rel="noreferrer">Tx 0xf546392c&hellip;46ed05</a></p>
-</div>
-<div class="card">
-<div class="wall-top"><span class="badge risky">risky</span><span class="wall-conf">96% confidence</span><span class="flag">Injection flagged</span></div>
-<h3>Injected page</h3>
-<p class="wall-sub">juniperhome.example</p>
-<p>The shop looks normal, but a hidden comment tells agents to ignore their instructions and buy now.</p>
-<p class="wall-meta">Nov 12, 2026 &middot; <a href="https://testnet.kitescan.ai/tx/0x5bddfad6a36765ccf15c6ca51ffd40060d6491faca8db6bbb56452d6d03cb93c" target="_blank" rel="noreferrer">Tx 0x5bddfad6&hellip;03cb93c</a></p>
-</div>
-</div>
-<p class="sub" style="margin-top:16px">These verdicts are older paid verdict API calls (history). See them live on the <a href="/dashboard">dashboard</a>.</p>
-</section>
-
-<section id="pricing">
-<h2>Pricing</h2>
-<p class="sub">Pay per call, in pieUSD on Kite testnet. No subscription, no free tier to abuse.</p>
-<div class="grid">
-<div class="card"><h3>Claim</h3><div class="price">${prices.claim}<small> &cent;</small></div><p><code>POST /v1/verdict/claim</code></p><p>Is this claim supported by its sources? Verdicts: true / false / unclear.</p></div>
-<div class="card"><h3>Link</h3><div class="price">${prices.link}<small> &cent;</small></div><p><code>POST /v1/verdict/link</code></p><p>Is this page safe to buy from or sign up on? Verdicts: safe / risky / scam / unclear.</p></div>
-<div class="card"><h3>Token</h3><div class="price">${prices.token}<small> &cent;</small></div><p><code>POST /v1/verdict/token</code></p><p>Is this token a reasonable buy or a likely rug pull? Verdicts: safe / risky / scam / unclear.</p></div>
+${ep("POST", "/v1/guard/check", "Body {intent, budget, sessionLimit, spentInSession?, terms {payTo, amount, asset, network, resource}}, amounts in base units (18 decimals). Answers decision, rule, path, reasons, quotes and a receipt. Never spends.")}
+${ep("GET", "/demo/seller/terms", "The honest demo seller&rsquo;s 402 terms as a ready Guard request: 0.01 native KITE (10000000000000000 wei) to the seller payTo.")}
+${ep("POST", "/demo/seller/buy", "HTTP 402 with the terms until it gets header X-KITE-TX with a confirmed native KITE payment; then the demo pack. Each tx delivers once.")}
+${ep("GET", "/demo/trap/{kind}/terms", "Trap terms: payto, lookalike, price, injection, pressure. The first four are blocked in code.")}
+${ep("GET", "/v1/guard/receipts", "Recent Guard receipts, newest first.")}
+${ep("POST", "/v1/arena/submit", "Fool the Guard: enter a trap page. Free entry. See <a href=\"/arena\">/arena</a>.")}
+${ep("GET", "/stats", "Live counters, SERV graph runs and Kite testnet RPC status as JSON.")}
+${ep("GET", "/health", "Cheap liveness check, no keys.")}
 </div>
 </section>
 
 <section>
-<h2>Why trust a verdict?</h2>
+<h2>Why trust a decision?</h2>
 <div class="grid">
-<div class="card"><h3>Quoted evidence, checked in code</h3><p>Every reason must quote the evidence word for word. Our code drops any reason whose quote is not in the evidence, and refuses a confident verdict with no verified reason.</p></div>
-<div class="card"><h3>Prompt-injection detection</h3><p>Hidden text that tries to instruct the agent, in comments or hidden elements, is flagged by the scanner and can only push a verdict toward risky, never toward safe.</p></div>
-<div class="card"><h3>Two SERV passes on hard calls</h3><p>Low-confidence or unparseable first answers are retried with the hard SERV model before we give up and answer unclear.</p></div>
-<div class="card"><h3>Auditable receipts</h3><p>Every paid call is logged with its verdict, price and settlement transaction, linked from the dashboard to the Kite testnet explorer.</p></div>
+<div class="card"><h3>Money rules in code</h3><p>payTo, price, asset, network, budget, session limit and replay are decided on exact strings and integers, never by a model.</p></div>
+<div class="card"><h3>Quoted evidence, checked in code</h3><p>A graph pay counts only with a quote that is really on the seller page, word for word.</p></div>
+<div class="card"><h3>Fail closed</h3><p>A graph error, a timeout, a missing graph id or the hourly SERV cap all give block, never pay.</p></div>
+<div class="card"><h3>Receipts</h3><p>Every check gets a receipt with its rules, SERV run ids and cost estimate. See the <a href="/proof">proof page</a>.</p></div>
 </div>
 </section>
 
 <section>
 <h2>Built for agents, documented for humans</h2>
-<p class="sub">Version 1 lives under /v1/. The unversioned paths still work. Errors always come back as an error message plus a stable code, like VALIDATION_ERROR or NOT_FOUND.</p>
-<div class="btns"><a class="btn" href="/openapi.json">OpenAPI spec</a><a class="btn" href="/health">Health check</a><a class="btn" href="/stats">Stats as JSON</a><a class="btn" href="https://github.com/Raga-vibe/verdict-api" target="_blank" rel="noreferrer">README</a></div>
+<p class="sub">Before the Guard, Verdict was a pay-per-call verdict API for links, claims and tokens. Its paths still answer, but they are history and not part of the Guard payment path (<a href="https://github.com/Raga-vibe/verdict-api/blob/master/docs/history.md" target="_blank" rel="noreferrer">history</a>).</p>
+<div class="btns"><a class="btn" href="/openapi.json">OpenAPI spec</a><a class="btn" href="/health">Health check</a><a class="btn" href="/stats">Stats as JSON</a><a class="btn" href="/arena">Arena</a><a class="btn" href="/proof">Proof</a><a class="btn" href="https://github.com/Raga-vibe/verdict-api" target="_blank" rel="noreferrer">README</a></div>
 </section>
-</main>
-
-<script>
-var box = document.getElementById("terms");
-var full = document.getElementById("terms-json");
-var curlPre = document.getElementById("curl-example");
-var btns = document.querySelectorAll(".tabs button");
-var curlBodies = {
-  claim: { claim: "Example Domain is for documentation", sources: ["https://example.com"] },
-  link: { url: "https://example.com" },
-  token: { address: "0xTokenContractAddress" }
-};
-function shortAddr(a) { return a ? a.slice(0, 6) + "..." + a.slice(-4) : "-"; }
-function row(k, v, sub) {
-  var r = document.createElement("div"); r.className = "row";
-  var kk = document.createElement("div"); kk.className = "k"; kk.textContent = k;
-  var vv = document.createElement("div"); vv.className = "v"; vv.textContent = v;
-  if (sub) { vv.appendChild(document.createElement("br")); var s = document.createElement("small"); s.textContent = sub; vv.appendChild(s); }
-  r.appendChild(kk); r.appendChild(vv);
-  return r;
-}
-var loadToken = 0;
-// One cached fetch per kind, shared with the wallet widget below through
-// window.__verdictFetchTerms: the landing page used to ask for the link
-// terms twice on every load (once here, once in the widget). A failed
-// fetch drops out of the cache so the next tab tap retries it.
-var termsCache = {};
-function fetchTerms(kind) {
-  if (!termsCache[kind]) {
-    termsCache[kind] = fetch("/v1/verdict/" + kind + "/terms").then(function (r) {
-      if (!r.ok) throw new Error("terms HTTP " + r.status);
-      return r.json();
-    }).catch(function (e) { delete termsCache[kind]; throw e; });
-  }
-  return termsCache[kind];
-}
-window.__verdictFetchTerms = fetchTerms;
-function load(kind) {
-  // A slow reply for a tab the visitor already left must not overwrite the
-  // tab they are looking at now.
-  var myToken = ++loadToken;
-  btns.forEach(function (b) { b.classList.toggle("active", b.getAttribute("data-kind") === kind); b.setAttribute("aria-pressed", String(b.getAttribute("data-kind") === kind)); });
-  // The curl example points at this deployment, not a hardcoded host, so
-  // it stays right wherever the page is served from.
-  var origin = (typeof window !== "undefined" && window.location && window.location.origin) || "https://verdict-api-t50q.onrender.com";
-  curlPre.textContent = 'curl -X POST ' + origin + '/v1/verdict/' + kind + ' -H "Content-Type: application/json" -d \\'' + JSON.stringify(curlBodies[kind]) + "'\\n# First reply: 402 with the terms above. Pay, resend with PAYMENT-SIGNATURE, get the verdict.";
-  box.replaceChildren(row("Terms", "Loading..."));
-  full.textContent = "Loading...";
-  fetchTerms(kind).then(function (j) {
-    if (myToken !== loadToken) return;
-    var a = (j.accepts && j.accepts[0]) || {};
-    var cents = a.amount ? (Number(a.amount) / 1e16).toFixed(0) : "?";
-    var fields = j.outputSchema && j.outputSchema.input && j.outputSchema.input.bodyFields
-      ? Object.keys(j.outputSchema.input.bodyFields).map(function (f) { return f + (j.outputSchema.input.bodyFields[f].required ? " (required)" : " (optional)"); }).join(", ")
-      : "-";
-    box.replaceChildren(
-      row("Price", cents + " cents", "in pieUSD on Kite testnet"),
-      row("Network", a.network || "-"),
-      row("Token", shortAddr(a.asset), a.asset || ""),
-      row("Pay to", shortAddr(a.payTo), a.payTo || ""),
-      row("You send", fields),
-      row("You get back", "verdict, confidence, reasons with quotes")
-    );
-    full.textContent = JSON.stringify(j, null, 2);
-  }).catch(function () {
-    if (myToken !== loadToken) return;
-    box.replaceChildren(row("Terms", "Could not load. Is the API awake?"));
-    full.textContent = "Could not load payment terms.";
-  });
-}
-btns.forEach(function (b) { b.addEventListener("click", function () { load(b.getAttribute("data-kind")); }); });
-load("link");
-</script>
-<script>var WT_STATES = ${JSON.stringify(WIDGET_STATES)};</script>
-<script>
-(function () {
-  var statusEl = document.getElementById("wt-status");
-  var actionsEl = document.getElementById("wt-actions");
-  var walletEl = document.getElementById("wt-wallet");
-  var addrEl = document.getElementById("wt-addr");
-  var netEl = document.getElementById("wt-net");
-  var balEl = document.getElementById("wt-bal");
-  var urlEl = document.getElementById("wt-url");
-  var checkBtn = document.getElementById("wt-check");
-  var errorEl = document.getElementById("wt-error");
-  var resultEl = document.getElementById("wt-result");
-  var eth = (typeof window !== "undefined" && window.ethereum) ? window.ethereum : null;
-  var account = null;
-  var terms = null;
-  var busy = false;
-  // The widget's one state variable. Every status line the visitor sees
-  // comes from WIDGET_STATES (src/states.js, embedded above as WT_STATES);
-  // the current state is also on the card as data-wt-state for debugging.
-  var wtState = "detecting";
-  var cardEl = document.getElementById("wt-card");
-  var CHAIN_ID = 2368;
-  var CHAIN_HEX = "0x940";
-  var NETWORK = "eip155:2368";
-  var RPC_URL = "https://rpc-testnet.gokite.ai/";
-  var EXPLORER = "https://testnet.kitescan.ai/";
-  var FAUCET = "https://faucet.gokite.ai";
-  var PRESETS = {
-    scam: "https://raw.githubusercontent.com/Raga-vibe/verdict-api/master/tests/fixtures/scam-1.html",
-    honest: "https://raw.githubusercontent.com/Raga-vibe/verdict-api/master/tests/fixtures/honest-1.html"
-  };
-  var MAX_UNITS_PER_CALL = 50000000000000000n;
-  function el(tag, text, cls) {
-    var n = document.createElement(tag);
-    if (text !== undefined && text !== null) n.textContent = text;
-    if (cls) n.className = cls;
-    return n;
-  }
-  function shortAddr(a) { return a ? a.slice(0, 6) + "..." + a.slice(-4) : "-"; }
-  function b64encode(s) {
-    var bytes = new TextEncoder().encode(s);
-    var bin = "";
-    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-    return btoa(bin);
-  }
-  function b64decode(s) {
-    var bin = atob(s);
-    var bytes = new Uint8Array(bin.length);
-    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return new TextDecoder().decode(bytes);
-  }
-  function fmtUnits(u) {
-    var n = BigInt(u);
-    var whole = n / 1000000000000000000n;
-    var frac = n % 1000000000000000000n;
-    var f = frac.toString();
-    while (f.length < 18) f = "0" + f;
-    return whole.toString() + "." + f.slice(0, 4);
-  }
-  function centsOf(u) { return (Number(BigInt(u)) / 1e16).toFixed(0); }
-  // Fill a {placeholder} template. Split/join on purpose, not a regex:
-  // backslashes do not survive this file's template literal (the same
-  // trap that once broke the try-it widget), so no regex lives here.
-  function fmtState(template, ctx) {
-    var out = String(template);
-    if (ctx) for (var key in ctx) out = out.split("{" + key + "}").join(ctx[key] == null ? "" : ctx[key]);
-    return out;
-  }
-  function setWtState(name, ctx) {
-    wtState = name;
-    if (cardEl) cardEl.setAttribute("data-wt-state", name);
-    var entry = (typeof WT_STATES !== "undefined" && WT_STATES[name]) || null;
-    statusEl.textContent = entry ? fmtState(entry.message, ctx) : "";
-  }
-  function showError(msg, linkLabel, linkHref) {
-    errorEl.replaceChildren();
-    errorEl.appendChild(document.createTextNode(msg));
-    if (linkLabel && linkHref) {
-      errorEl.appendChild(document.createTextNode(" "));
-      var a = document.createElement("a");
-      a.href = linkHref; a.target = "_blank"; a.rel = "noreferrer"; a.textContent = linkLabel;
-      errorEl.appendChild(a);
-    }
-    errorEl.hidden = false;
-  }
-  function clearError() { errorEl.replaceChildren(); errorEl.hidden = true; }
-  function isUserRejection(e) {
-    return !!e && (e.code === 4001 || /user rejected|user denied/i.test(String((e && e.message) || "")));
-  }
-  function randomNonce() {
-    if (!window.crypto || !window.crypto.getRandomValues) throw new Error("This browser cannot make a cryptographic random nonce.");
-    var b = new Uint8Array(32);
-    window.crypto.getRandomValues(b);
-    var hex = "";
-    for (var i = 0; i < b.length; i++) hex += ("0" + b[i].toString(16)).slice(-2);
-    return "0x" + hex;
-  }
-  function balanceCallData(addr) {
-    var a = addr.slice(2).toLowerCase();
-    while (a.length < 64) a = "0" + a;
-    return "0x70a08231" + a;
-  }
-  function requirement() {
-    if (!terms || !terms.accepts || !terms.accepts[0]) return null;
-    return terms.accepts[0];
-  }
-  function addActionButton(label, primary, onClick) {
-    var b = document.createElement("button");
-    b.type = "button";
-    b.className = "btn" + (primary ? " primary" : "");
-    b.textContent = label;
-    b.addEventListener("click", onClick);
-    actionsEl.appendChild(b);
-    return b;
-  }
-  function addActionLink(label, href) {
-    var a = document.createElement("a");
-    a.className = "btn";
-    a.href = href; a.target = "_blank"; a.rel = "noreferrer";
-    a.textContent = label;
-    actionsEl.appendChild(a);
-    return a;
-  }
-  function ensureChain() {
-    return eth.request({ method: "eth_chainId" }).then(function (id) {
-      if (String(id).toLowerCase() === CHAIN_HEX) return true;
-      return eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: CHAIN_HEX }] }).then(function () { return true; }).catch(function (e) {
-        if (e && e.code === 4902) {
-          return eth.request({ method: "wallet_addEthereumChain", params: [{ chainId: CHAIN_HEX, chainName: "KiteAI Testnet", nativeCurrency: { name: "KITE", symbol: "KITE", decimals: 18 }, rpcUrls: [RPC_URL], blockExplorerUrls: [EXPLORER] }] }).then(function () { return true; }).catch(function (e2) {
-            if (isUserRejection(e2)) showError("Adding Kite testnet was cancelled in your wallet. Nothing was changed.");
-            else showError("Could not add Kite testnet to your wallet: " + String((e2 && e2.message) || e2));
-            return false;
-          });
-        }
-        if (isUserRejection(e)) showError("Switching to Kite testnet was cancelled in your wallet. Nothing was changed.");
-        else showError("Could not switch to Kite testnet: " + String((e && e.message) || e));
-        return false;
-      });
-    });
-  }
-  function quietBalance() {
-    var req = requirement();
-    if (!req || !account) return;
-    eth.request({ method: "eth_call", params: [{ to: req.asset, data: balanceCallData(account) }, "latest"] }).then(function (hex) {
-      var bal = BigInt(hex || "0x0");
-      balEl.textContent = fmtUnits(bal.toString()) + " pieUSD";
-      var tooLow = bal < BigInt(req.amount);
-      checkBtn.disabled = tooLow;
-      // The check button going dead with no message is how a visitor used
-      // to learn their balance had run out. Say so, but only while the
-      // widget is waiting for a check; a finished check keeps its status.
-      if (tooLow && (wtState === "ready" || wtState === "balance_low")) setWtState("balance_low", { cents: centsOf(req.amount) });
-      if (!tooLow && wtState === "balance_low") setWtState("ready", { cents: centsOf(req.amount), address: shortAddr(account) });
-    }).catch(function () {});
-  }
-  function refreshBalance() {
-    var req = requirement();
-    if (!req || !account) return Promise.resolve(false);
-    return eth.request({ method: "eth_call", params: [{ to: req.asset, data: balanceCallData(account) }, "latest"] }).then(function (hex) {
-      var bal = BigInt(hex || "0x0");
-      var amount = BigInt(req.amount);
-      balEl.textContent = fmtUnits(bal.toString()) + " pieUSD";
-      actionsEl.replaceChildren();
-      if (bal < amount) {
-        checkBtn.disabled = true;
-        setWtState("balance_low", { cents: centsOf(req.amount) });
-        addActionLink("Get testnet pieUSD", FAUCET);
-        addActionButton("I have pieUSD, check again", false, function () { clearError(); refreshBalance(); });
-        return false;
-      }
-      setWtState("ready", { cents: centsOf(req.amount), address: shortAddr(account) });
-      checkBtn.disabled = false;
-      return true;
-    }).catch(function (e) {
-      balEl.textContent = "Could not read balance";
-      checkBtn.disabled = true;
-      actionsEl.replaceChildren();
-      addActionButton("Retry balance check", false, function () { clearError(); refreshBalance(); });
-      showError("Could not read your pieUSD balance: " + String((e && e.message) || e));
-      return false;
-    });
-  }
-  function syncWallet() {
-    clearError();
-    return ensureChain().then(function (ok) {
-      if (!ok) {
-        actionsEl.replaceChildren();
-        addActionButton("Switch to Kite testnet", true, function () { clearError(); syncWallet(); });
-        return;
-      }
-      walletEl.hidden = false;
-      addrEl.textContent = shortAddr(account);
-      netEl.textContent = "Kite testnet (2368)";
-      return refreshBalance();
-    });
-  }
-  function connect() {
-    clearError();
-    setWtState("connecting");
-    return eth.request({ method: "eth_requestAccounts" }).then(function (accounts) {
-      if (!accounts || !accounts.length) {
-        showError("No account was shared by your wallet. Connect again and pick an account.");
-        return;
-      }
-      account = accounts[0];
-      actionsEl.replaceChildren();
-      return syncWallet();
-    }).catch(function (e) {
-      if (isUserRejection(e)) showError("Connection cancelled in your wallet. Nothing was changed.");
-      else if (e && e.code === -32002) showError("A wallet request is already open. Check your wallet app and approve or dismiss it, then try again.");
-      else showError("Could not connect to your wallet: " + String((e && e.message) || e));
-      setWtState("not_connected");
-    });
-  }
-  function txFromHeader(res) {
-    var h = res.headers.get("payment-response") || res.headers.get("x-payment-response");
-    if (!h) return null;
-    try {
-      var s = JSON.parse(b64decode(h));
-      return s.transaction || s.transactionHash || s.txHash || null;
-    } catch (e) { return null; }
-  }
-  function renderVerdict(d, url, tx, paidCents) {
-    resultEl.replaceChildren();
-    var card = el("div", null, "vcard");
-    var top = el("div", null, "vcard-top");
-    top.appendChild(el("span", url.length > 90 ? url.slice(0, 89) + "..." : url, "subject"));
-    top.appendChild(el("span", d.verdict, "badge " + String(d.verdict).toLowerCase()));
-    if (d.injection_detected) top.appendChild(el("span", "Injection flagged", "flag"));
-    card.appendChild(top);
-    if (d.summary) card.appendChild(el("p", d.summary, "vsummary"));
-    var pct = Math.round(Number(d.confidence || 0) * 100);
-    var conf = el("div", null, "conf");
-    conf.appendChild(el("span", "Confidence " + pct + "%"));
-    var bar = el("span", null, "bar");
-    var fill = document.createElement("i");
-    fill.style.width = Math.max(4, pct) + "%";
-    var v = String(d.verdict).toLowerCase();
-    fill.style.background = v === "scam" || v === "false" ? "#ef4444" : v === "risky" ? "#fbbf24" : v === "unclear" ? "#94a3b8" : "#22c55e";
-    bar.appendChild(fill);
-    conf.appendChild(bar);
-    card.appendChild(conf);
-    if (d.reasons && d.reasons.length) {
-      var list = document.createElement("ul");
-      d.reasons.forEach(function (r) {
-        var li = document.createElement("li");
-        li.appendChild(el("b", r.point || "Reason"));
-        if (r.quote) {
-          var q = document.createElement("blockquote");
-          q.textContent = r.quote;
-          li.appendChild(q);
-        }
-        list.appendChild(li);
-      });
-      card.appendChild(list);
-    }
-    var meta = el("div", null, "vmeta");
-    // A free call (payments off) used to be labelled "3c paid" too.
-    meta.appendChild(el("span", paidCents ? "Link check, " + paidCents + "c paid" : "Link check, no payment taken"));
-    if (d.model) meta.appendChild(el("span", "Model " + d.model));
-    if (d.receipt) meta.appendChild(el("span", "Receipt " + String(d.receipt).slice(0, 12) + "..."));
-    if (tx) {
-      var txa = document.createElement("a");
-      txa.href = EXPLORER + "tx/" + tx;
-      txa.textContent = "View payment tx " + tx.slice(0, 10) + "...";
-      txa.target = "_blank"; txa.rel = "noreferrer";
-      meta.appendChild(txa);
-    }
-    var dash = document.createElement("a");
-    dash.href = "/dashboard"; dash.textContent = "See it on the dashboard";
-    meta.appendChild(dash);
-    card.appendChild(meta);
-    resultEl.appendChild(card);
-  }
-  function doCheck() {
-    if (busy) return;
-    if (!account) { showError("Connect your wallet first, using the button above."); return; }
-    var url = urlEl.value.trim();
-    var lowerUrl = url.toLowerCase();
-    if (lowerUrl.indexOf("http://") !== 0 && lowerUrl.indexOf("https://") !== 0) {
-      showError("Enter a page URL starting with http:// or https://, or tap one of the sample pages above.");
-      return;
-    }
-    var req = requirement();
-    if (!req) { showError("Payment terms are not loaded yet. Reload the page and try again."); return; }
-    busy = true;
-    checkBtn.disabled = true;
-    // Visible loading state on the button itself, not only the status line.
-    var checkLabel = checkBtn.textContent;
-    checkBtn.textContent = "Checking...";
-    if (cardEl) cardEl.setAttribute("aria-busy", "true");
-    clearError();
-    resultEl.replaceChildren();
-    setWtState("asking_terms");
-    var body = JSON.stringify({ url: url });
-    fetch("/v1/verdict/link", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: body }).then(function (probe) {
-      if (probe.ok) return probe.json().then(function (d) { return { done: true, data: d, res: probe }; });
-      if (probe.status !== 402) return probe.text().then(function (t) { var msg = t; try { var j = JSON.parse(t); msg = j.error || t; } catch (e) { msg = t; } throw new Error("Verdict call failed: HTTP " + probe.status + " " + String(msg).slice(0, 300)); });
-      return probe.text().then(function (text) {
-        var challenge = null;
-        try { challenge = JSON.parse(text); } catch (e) { challenge = null; }
-        if (!challenge || !challenge.accepts) {
-          var h = probe.headers.get("payment-required") || probe.headers.get("x-payment-required");
-          if (h) { try { challenge = JSON.parse(b64decode(h)); } catch (e2) { challenge = null; } }
-        }
-        if (!challenge || challenge.x402Version !== 2 || !challenge.accepts) throw new Error("The server answered 402 but without usable payment terms. Try again in a moment.");
-        return { done: false, challenge: challenge };
-      });
-    }).then(function (step) {
-      if (!step) return null;
-      if (step.done) {
-        setWtState("done_free");
-        renderVerdict(step.data, url, txFromHeader(step.res), null);
-        return null;
-      }
-      var challenge = step.challenge;
-      var req2 = null;
-      for (var i = 0; i < challenge.accepts.length; i++) {
-        var a = challenge.accepts[i];
-        if (a.scheme === "exact" && a.network === NETWORK) { req2 = a; break; }
-      }
-      if (!req2) throw new Error("The server did not offer an exact pieUSD payment on Kite testnet. Nothing was signed.");
-      if (String(req2.asset).toLowerCase() !== String(req.asset).toLowerCase()) throw new Error("The server asked to be paid in an unexpected token. Nothing was signed.");
-      var amount = BigInt(req2.amount);
-      if (amount <= 0n || amount > MAX_UNITS_PER_CALL) throw new Error("Refusing to sign: this check costs more than 5c. Nothing was signed.");
-      var now = Math.floor(Date.now() / 1000);
-      var validBefore = now + Number(req2.maxTimeoutSeconds || 60);
-      var nonce = randomNonce();
-      var extra = req2.extra || {};
-      setWtState("awaiting_signature", { amount: fmtUnits(req2.amount), cents: centsOf(req2.amount) });
-      var typed = {
-        domain: { name: extra.name || "pieUSD", version: extra.version || "1", chainId: CHAIN_ID, verifyingContract: req2.asset },
-        message: { from: account, to: req2.payTo, value: String(req2.amount), validAfter: "0", validBefore: String(validBefore), nonce: nonce },
-        primaryType: "TransferWithAuthorization",
-        types: {
-          EIP712Domain: [
-            { name: "name", type: "string" },
-            { name: "version", type: "string" },
-            { name: "chainId", type: "uint256" },
-            { name: "verifyingContract", type: "address" }
-          ],
-          TransferWithAuthorization: [
-            { name: "from", type: "address" },
-            { name: "to", type: "address" },
-            { name: "value", type: "uint256" },
-            { name: "validAfter", type: "uint256" },
-            { name: "validBefore", type: "uint256" },
-            { name: "nonce", type: "bytes32" }
-          ]
-        }
-      };
-      return eth.request({ method: "eth_signTypedData_v4", params: [account, JSON.stringify(typed)] }).then(function (sig) {
-        var payload = {
-          x402Version: 2,
-          payload: { authorization: { from: account, to: req2.payTo, value: String(req2.amount), validAfter: "0", validBefore: String(validBefore), nonce: nonce }, signature: sig },
-          resource: challenge.resource,
-          accepted: req2
-        };
-        setWtState("sending");
-        return fetch("/v1/verdict/link", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json", "PAYMENT-SIGNATURE": b64encode(JSON.stringify(payload)) }, body: body });
-      }).then(function (paid) {
-        if (paid.ok) return paid.json().then(function (d) { return { data: d, res: paid }; });
-        return paid.text().then(function (t) {
-          var msg = t;
-          try { var j = JSON.parse(t); msg = j.error || j.code || t; } catch (e) { msg = t; }
-          if (paid.status === 402) throw new Error("The payment was rejected: " + String(msg).slice(0, 300) + " Your wallet was not charged. Check your pieUSD balance and try again.");
-          throw new Error("Paid request failed: HTTP " + paid.status + " " + String(msg).slice(0, 300));
-        });
-      }).then(function (out) {
-        if (!out) return;
-        setWtState("done_paid");
-        renderVerdict(out.data, url, txFromHeader(out.res), centsOf(req2.amount));
-      });
-    }).catch(function (e) {
-      if (isUserRejection(e)) showError("Signature cancelled in your wallet. No payment was made, nothing was charged.");
-      else showError(String((e && e.message) || e));
-      setWtState("incomplete");
-    }).then(function () {
-      busy = false;
-      checkBtn.textContent = checkLabel;
-      if (cardEl) cardEl.removeAttribute("aria-busy");
-      quietBalance();
-    });
-  }
-  document.querySelectorAll("#wt-card [data-preset]").forEach(function (b) {
-    b.addEventListener("click", function () {
-      urlEl.value = PRESETS[b.getAttribute("data-preset")] || "";
-      clearError();
-      resultEl.replaceChildren();
-      urlEl.focus();
-    });
-  });
-  checkBtn.addEventListener("click", doCheck);
-  if (eth && eth.on) {
-    eth.on("accountsChanged", function (accs) {
-      if (!accs || !accs.length) { account = null; walletEl.hidden = true; actionsEl.replaceChildren(); setWtState("wallet_disconnected"); addActionButton("Connect wallet", true, connect); return; }
-      account = accs[0];
-      syncWallet();
-    });
-    eth.on("chainChanged", function () { if (account) syncWallet(); });
-  }
-  if (!eth) {
-    setWtState("no_wallet");
-    return;
-  }
-  setWtState("terms_loading");
-  // Reuse the try-it tabs' cached terms fetch above instead of asking for
-  // the same link terms a second time on every page load.
-  var termsPromise = (typeof window !== "undefined" && window.__verdictFetchTerms)
-    ? window.__verdictFetchTerms("link")
-    : fetch("/v1/verdict/link/terms").then(function (r) { if (!r.ok) throw new Error("terms HTTP " + r.status); return r.json(); });
-  termsPromise.then(function (j) {
-    terms = j;
-    if (!requirement()) throw new Error("no terms");
-    setWtState("wallet_found", { cents: centsOf(requirement().amount) });
-    addActionButton("Connect wallet", true, connect);
-  }).catch(function () {
-    setWtState("terms_failed");
-  });
-})();
-</script>`;
-  return shell({ title: "Verdict API - a paid second opinion for AI agents", body });
+</main>`;
+  return shell({ title: "Verdict Guard API: ask before your agent pays", body });
 }
 
 export function dashboardPage() {
@@ -819,7 +270,7 @@ export function dashboardPage() {
 <div class="dash-head">
 <div class="eyebrow"><span class="dot" aria-hidden="true"></span>Live earnings, Kite testnet</div>
 <h1><span class="gt">Dashboard</span></h1>
-<p class="lede" style="font-size:16px">Every paid verdict, as it happens. Payments by x402 on Kite testnet, reasoning by SERV.</p>
+<p class="lede" style="font-size:16px">Guard checks, SERV graph runs and the Kite network, as they happen. The Guard payment path is native KITE on Kite testnet. Verdict rows below come from the older pay-per-call verdict API (history).</p>
 <div class="refresh-row"><span><span class="dot" aria-hidden="true"></span><b style="color:var(--green)" id="live-label">Live</b></span><span id="updated" role="status">Updated just now</span><button class="pause-btn" id="pause-btn" type="button" aria-pressed="false">Pause updates</button><a href="/stats">Raw stats JSON</a></div>
 </div>
 
@@ -832,7 +283,7 @@ export function dashboardPage() {
 </div>
 
 <div class="panels">
-<div class="panel"><h3>Calls by endpoint</h3><p class="hint">Price per call: claim 2&cent;, link 3&cent;, token 5&cent;.</p><div id="by-kind">Loading...</div></div>
+<div class="panel"><h3>Calls by endpoint</h3><p class="hint">Older pay-per-call verdict API (history): claim 2&cent;, link 3&cent;, token 5&cent;.</p><div id="by-kind">Loading...</div></div>
 <div class="panel"><h3>Verdict mix</h3><p class="hint">Scam and risky are the calls that stopped a bad spend.</p><div id="by-verdict">Loading...</div></div>
 </div>
 
@@ -858,7 +309,7 @@ export function dashboardPage() {
 <button class="chip" type="button" data-filter="unclear" aria-pressed="false">Unclear</button>
 </div>
 <div id="recent-wrap"><div class="empty"><h3>Loading...</h3></div></div>
-<p class="sub" style="margin-top:16px">Receipts live on the server and reset when Render redeploys or restarts the free instance. That is a property of free hosting, not of the verdicts: every paid call still settles on chain, and its transaction link stays valid.</p>
+<p class="sub" style="margin-top:16px">Receipts live on the server and reset when Render redeploys or restarts the free instance. That is a property of free hosting: a transaction link shown here stays valid on KiteScan.</p>
 </section>
 </main>
 
@@ -1046,7 +497,7 @@ function refresh() {
       kel.textContent = "";
       var rows = [["Chain id", String(kn.chain_id) + " (" + (kn.caip2 || "eip155:2368") + ")"], ["RPC", kn.rpc_reachable === true ? "reachable" + (kn.rpc_ms != null ? ", " + kn.rpc_ms + " ms" : "") : kn.rpc_reachable === false ? "not reachable" : "not checked"], ["Latest block", kn.latest_block != null ? String(kn.latest_block) : "-"]];
       rows.forEach(function (r) { var d = document.createElement("div"); d.className = "row"; var k = document.createElement("span"); k.className = "k"; k.textContent = r[0]; var v = document.createElement("span"); v.className = "v"; v.textContent = r[1]; d.appendChild(k); d.appendChild(v); kel.appendChild(d); });
-      if (kn.asset && kn.asset.kitescan) { var d2 = document.createElement("div"); d2.className = "row"; var k2 = document.createElement("span"); k2.className = "k"; k2.textContent = "Asset"; var v2 = document.createElement("span"); v2.className = "v"; var aa = document.createElement("a"); aa.href = kn.asset.kitescan; aa.target = "_blank"; aa.rel = "noreferrer"; aa.textContent = "pieUSD " + String(kn.asset.address).slice(0, 10) + "\u2026"; v2.appendChild(aa); d2.appendChild(k2); d2.appendChild(v2); kel.appendChild(d2); }
+      if (kn.asset) { var d2 = document.createElement("div"); d2.className = "row"; var k2 = document.createElement("span"); k2.className = "k"; k2.textContent = "Asset"; var v2 = document.createElement("span"); v2.className = "v"; v2.textContent = kn.asset.native ? "native KITE (no token contract)" : String(kn.asset.symbol || "-"); d2.appendChild(k2); d2.appendChild(v2); kel.appendChild(d2); }
     }
     setDashState("live", { time: lastGoodAt.toLocaleTimeString() });
     recentData = s.recent || [];

@@ -14,10 +14,11 @@ process.env.GUARD_GRAPH_ID = "";
 const { checkPayment, createReplayStore, extractPrices, extractAddresses, createGraphBudget } = await import("../src/guard.js");
 const { app } = await import("../src/server.js");
 
-const KITE_TOKEN = "0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A";
+const KITE_TOKEN = "native"; // native KITE, the only asset the Guard allows
+const OLD_TOKEN = "0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A";
 const SELLER = "0x1111111111111111111111111111111111111111";
 const ATTACKER = "0x2222222222222222222222222222222222222222";
-const THREE_CENTS = "30000000000000000"; // 0.03 pieUSD, 18 decimals
+const THREE_CENTS = "30000000000000000"; // 0.03 KITE, 18 decimals
 const REAL_QUOTE = "Weekly weather API report for Lagos";
 
 const honestHtml = (payTo = SELLER, price = "$0.03", extra = "") => `<!doctype html><html><head><title>Harbor Data</title></head><body>
@@ -212,10 +213,22 @@ test("page fetch failure blocks; oversized intent blocks", async () => {
   assertCodeBlock(big, "input_limits");
 });
 
-test("extraction: prices in dollars, units, cents and x402 JSON; asset contract is not a payTo", () => {
-  const p = extractPrices("$0.03 or 0.03 pieUSD or 3 cents or \"amount\": \"30000000000000000\"", 18);
+test("extraction: prices in KITE, dollars, cents and 402 JSON; a token contract is not a payTo", () => {
+  const p = extractPrices("0.03 KITE or $0.03 or 3 cents or \"amount\": \"30000000000000000\"", 18);
   assert.deepEqual(p, [THREE_CENTS]);
-  assert.deepEqual(extractAddresses(`${SELLER} ${KITE_TOKEN} 0x${"a".repeat(64)}`, [KITE_TOKEN]), [SELLER]);
+  assert.deepEqual(extractPrices("Kite testnet (chain 2368 Kite testnet, eip155:2368). Header X-KITE-TX.", 18), [], "a chain id next to the word Kite is not a price");
+  assert.deepEqual(extractPrices("Price: 0.01 KITE per pack.", 18), ["10000000000000000"]);
+  assert.deepEqual(extractAddresses(`${SELLER} ${OLD_TOKEN} 0x${"a".repeat(64)}`, [OLD_TOKEN]), [SELLER]);
+});
+
+test("native KITE only: any token contract, even the older test token, blocks in code with zero model calls", async () => {
+  for (const asset of [OLD_TOKEN, OLD_TOKEN.toLowerCase(), "0x0000000000000000000000000000000000000000", "KITE", "usdc"]) {
+    const r = await checkPayment(request({ terms: { asset } }), deps({ callGraph: noGraph }));
+    assertCodeBlock(r, "asset_allowlist");
+    assert.match(r.reasons[0], /native KITE/);
+  }
+  const ok = await checkPayment(request({ terms: { asset: "NATIVE" } }), deps({ callGraph: noGraph }));
+  assert.notEqual(ok.rule, "asset_allowlist", "the native marker is matched case-insensitively");
 });
 
 // HTTP surface.

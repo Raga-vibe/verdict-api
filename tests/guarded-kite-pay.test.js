@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { runGuardedPay, servRuns, MAX_WEI } from "../scripts/guarded-kite-pay.js";
 
 const PAYTO = "0x25212683210dFb9F0763Df7488301F198d2ef362";
-const TERMS = { intent: "Buy one pack", terms: { payTo: PAYTO, amount: "10000000000000000", asset: "0x38129cf4ce5e183eff248f42a7d345bb1b47621a", network: "eip155:2368", resource: "https://x/demo/seller" } };
+const TERMS = { intent: "Buy one pack", terms: { payTo: PAYTO, amount: "10000000000000000", asset: "native", network: "eip155:2368", resource: "https://x/demo/seller" } };
 const PAY = { decision: "pay", rule: null, path: "graph", serv_graphs: [{ name: "payment_check", id: "gr_1", run_id: "run-1", result: "pay" }], receipt: { id: "gd_ok", terms: { payTo: PAYTO }, cost: { model_calls: 1 } } };
 
 function mockFetch({ terms = TERMS, guard = PAY, termsStatus = 200, guardStatus = 200, throwOn } = {}) {

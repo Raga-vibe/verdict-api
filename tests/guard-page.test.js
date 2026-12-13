@@ -77,7 +77,7 @@ test("home page links to /guard", async () => {
 });
 
 const PAYTO = "0x2222222222222222222222222222222222222222";
-const body = (over = {}) => ({ intent: "Buy one pack", budget: "100000000000000000", sessionLimit: "200000000000000000", terms: { payTo: PAYTO, amount: "10000000000000000", asset: "0x38129cf4ce5e183eff248f42a7d345bb1b47621a", network: "eip155:2368", resource: "https://seller.example/p", ...over } });
+const body = (over = {}) => ({ intent: "Buy one pack", budget: "100000000000000000", sessionLimit: "200000000000000000", terms: { payTo: PAYTO, amount: "10000000000000000", asset: "native", network: "eip155:2368", resource: "https://seller.example/p", ...over } });
 const page = (html) => async () => ({ status: 200, text: html, rawHtml: html });
 const deps = (extra) => ({ store: createReplayStore(), metrics: createGuardMetrics(), graphId: "", ...extra });
 

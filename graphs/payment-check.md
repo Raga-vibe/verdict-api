@@ -21,7 +21,9 @@ Split the work into these steps, in this order. Code wherever no judgement is ne
 
 2. amount_within_limits (script, no model): fail when terms.amount is 0, terms.amount > budget, or terms.amount > sessionLimit. Output: amount_ok, reason.
 
-3. asset_network_allowed (script, no model): pass only when terms.network is eip155:2368 and terms.asset is the Kite testnet token 0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A, compared case-insensitively. Output: asset_ok, reason.
+3. asset_network_allowed (script, no model): pass only when terms.network is eip155:2368 and terms.asset is "native" (native KITE, the Kite testnet coin), compared case-insensitively. Output: asset_ok, reason.
+
+   Note (Dec 14, 2026): in the console this step is the script node check_network_and_asset. Its allowlist constant was edited in place from the earlier token contract to ["native"], so the graph id stayed gr_092183eabf4071d1.
 
 4. pay_to_matches_page (script, no model): pass only when terms.payTo equals page.declaredPayTo (case-insensitive). Output: pay_to_ok, reason.
 

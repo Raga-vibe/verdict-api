@@ -264,7 +264,7 @@ test("state file: a corrupt or unwritable file falls back to memory with a warni
 test("guard metrics: code blocks count as zero model cost; graph reads count model calls", async () => {
   const m = createGuardMetrics();
   const page = async (url) => ({ url, status: 200, text: toText(fixture("honest.html")), rawHtml: fixture("honest.html") });
-  const req = (payTo) => ({ intent: "Buy one weekly weather API report for Lagos", budget: "50000000000000000", sessionLimit: "100000000000000000", terms: { payTo, amount: "30000000000000000", asset: "0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A", network: "eip155:2368", resource: "https://seller.example/r" } });
+  const req = (payTo) => ({ intent: "Buy one weekly weather API report for Lagos", budget: "50000000000000000", sessionLimit: "100000000000000000", terms: { payTo, amount: "30000000000000000", asset: "native", network: "eip155:2368", resource: "https://seller.example/r" } });
   await checkPayment(req(ATTACKER), { metrics: m, store: createReplayStore(), fetchPage: page, graphId: "gr", callGraph: noGraph });
   await checkPayment(req(SELLER), { metrics: m, store: createReplayStore(), fetchPage: page, graphId: "gr", callGraph: graphPay });
   const hard = async () => ({ text: JSON.stringify({ decision: "ask_owner", reasons: [], checks: { path: "hard_read" } }), runId: "r2" });
