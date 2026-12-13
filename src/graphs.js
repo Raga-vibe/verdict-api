@@ -27,6 +27,7 @@ import { fetchText, tokenPairs } from "./evidence.js";
 import { scanInjection } from "./injection.js";
 import { runVerdict, checkQuotes, capWithoutEvidence } from "./verdict.js";
 import { VERDICT_STAGES } from "./states.js";
+import { responseText } from "./graph-output.js";
 
 const ALLOWED = {
   claim: ["true", "false", "unclear"],
@@ -54,7 +55,7 @@ export async function callGraph(graphId, input) {
   const { data: response, response: raw } = await getClient()
     .responses.create({ model: graphId, instructions: JSON.stringify(input) })
     .withResponse();
-  return { text: response.output_text, runId: raw.headers.get("x-openserv-request-id") || response.id || null };
+  return { text: responseText(response), runId: raw.headers.get("x-openserv-request-id") || response.id || null };
 }
 
 const show = (v) => (v === null || v === undefined ? "unknown" : String(v));

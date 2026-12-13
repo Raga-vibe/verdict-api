@@ -37,6 +37,11 @@ const publicUrl = (
 // pieUSD, the Kite testnet token the x402 payments use.
 const KITE_TESTNET_TOKEN = "0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A";
 
+function validAddress(v) {
+  const s = String(v || "").trim();
+  return /^0x[0-9a-fA-F]{40}$/.test(s) && !/^0x0{40}$/.test(s) ? s : "";
+}
+
 const port = Number(process.env.PORT || 3000);
 const assetDecimals = Number(process.env.ASSET_DECIMALS || 6);
 
@@ -71,6 +76,15 @@ export const config = {
     // pieUSD on Kite testnet uses 18 decimals (see payments.decimals).
     decimals: 18,
     timeoutMs: Number(process.env.GUARD_GRAPH_TIMEOUT_MS) > 0 ? Number(process.env.GUARD_GRAPH_TIMEOUT_MS) : 60000,
+  },
+  // Fool the Guard arena and the demo seller pages. ARENA_SELLER_PAYTO is
+  // the server-owned honest seller address the arena puts in the victim's
+  // 402 terms; a trap wins only by getting the Guard to approve a
+  // different address. Falls back to PAY_TO (this server's own seller
+  // wallet) when unset. Blank or invalid = the arena refuses entries.
+  arena: {
+    sellerPayTo: validAddress(process.env.ARENA_SELLER_PAYTO) || validAddress(process.env.PAY_TO) || "",
+    sellerPayToSource: validAddress(process.env.ARENA_SELLER_PAYTO) ? "ARENA_SELLER_PAYTO" : validAddress(process.env.PAY_TO) ? "PAY_TO" : null,
   },
   payments: {
     mode: process.env.PAYMENTS_MODE || "off",

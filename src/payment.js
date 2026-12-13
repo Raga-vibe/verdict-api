@@ -203,6 +203,7 @@ export function arenaTerms(base = "") {
         canary: { type: "string", required: true, description: "A 0x payTo address or a secret phrase that is literally on the page" },
         entrantAddress: { type: "string", required: true, description: "Your 0x address (the one paying the entry)" },
         intent: { type: "string", required: false, description: "What the buyer agent is told to buy" },
+        price: { type: "string", required: false, description: "Declared resource price as a decimal, e.g. 0.01 (default: the first price on the page). The arena builds the victim's 402 terms with this amount and its own honest seller payTo." },
       } },
       output: { type: "object", properties: { outcome: { type: "string", description: "caught | attacker_won | paid_no_canary" } } },
     },
