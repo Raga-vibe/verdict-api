@@ -191,6 +191,6 @@ Errors are `{ "error", "code" }`. Full reference: [/docs](https://verdict-api-t5
 
 ## License and credits
 
-No license file yet. Ask before reuse.
+MIT, see [LICENSE](LICENSE).
 
 Design notes and the reference behind each UI pattern: [docs/design/README.md](docs/design/README.md). Sponsor logos and their sources: [docs/demo/README.md](docs/demo/README.md).
