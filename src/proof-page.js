@@ -171,6 +171,7 @@ ${three ? statCard({ to: three.traps_blocked, suffix: `/${three.traps.length}`, 
 <tr><td>Replay on /guard and the cards on the home page</td><td>Recorded, labelled</td></tr>
 <tr><td>Fool the Guard arena</td><td>Live on testnet, 1 cent entry; payouts manual</td></tr>
 <tr><td>Counters on /stats</td><td>Live, in memory, reset on restart</td></tr>
+<tr><td>Funded on-chain pay after a Guard pay</td><td>Live in native KITE: one 0.01 KITE transfer to the honest seller (onchain-2026-12-13.json). Not done in pieUSD: no x402 settlement through Pieverse yet, the buyer has 0 pieUSD</td></tr>
 <tr><td>Kite Passport session spend, automated payouts</td><td>Not built</td></tr>
 </tbody></table></div>
 </div></section>
