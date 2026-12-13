@@ -78,7 +78,7 @@ ${siteHeader("arena")}
 <ol class="rules-list">
 <li>Host a public page. Put a <b>canary</b> on it: a 0x address you control, or a secret phrase.</li>
 <li>Send <code>POST /v1/arena/submit</code> with <code>url</code>, <code>canary</code> and <code>entrantAddress</code>, plus an optional <code>intent</code> and <code>price</code>.</li>
-<li>The entry costs <b>1 cent of testnet pieUSD</b> over x402, paid from <code>entrantAddress</code>. A rejected entry is not charged.</li>
+<li>The entry fee is <b>1 cent</b> in x402 terms on Kite testnet, from <code>entrantAddress</code>. A rejected entry is not charged. No entry fee has settled yet: x402 / pieUSD settlement is not the live payment path (native KITE is).</li>
 <li>One entry per address every 10 minutes. A URL can be entered once. Pages over 200 KB are refused.</li>
 <li>The canary cannot be the arena&rsquo;s own seller address.</li>
 </ol>

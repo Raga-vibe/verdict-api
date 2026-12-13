@@ -1,4 +1,4 @@
-// x402 v2 seller flow: exact EVM payment on Kite, verified and settled by Pieverse.
+// x402 v2 seller flow: exact EVM payment on Kite, verified and settled by Pieverse when used. Not the live payment path: Guard payments use native KITE (scripts/guarded-kite-pay.js).
 import { AsyncLocalStorage } from "node:async_hooks";
 import net from "node:net";
 import { HTTPFacilitatorClient } from "@x402/core/server";

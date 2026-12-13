@@ -442,7 +442,7 @@ export function renderDecisionTable(c, ui, h) {
     });
   }
   var dcls = c.decision === "pay" ? " okhit" : c.decision === "ask_owner" ? " warnhit" : "";
-  out += '<tr class="row hit' + dcls + '"><td class="stage">Answer</td><td><b>' + h(ui.dlabel[c.decision]) + "</b>" + (c.rule ? ', rule <span class="mono">' + h(c.rule) + "</span>" : "") + '<span class="gs">Settled by ' + h(c.path) + (c.model_calls == null ? "" : ", " + h(c.model_calls) + " model call" + (c.model_calls === 1 ? "" : "s")) + "</span></td><td class=\"res\"><span class=\"d " + h(c.decision) + '">' + h(ui.dlabel[c.decision]) + "</span></td></tr>";
+  out += '<tr class="row hit' + dcls + '"><td class="stage">Answer</td><td><b>' + h(ui.dlabel[c.decision]) + "</b>" + (c.rule ? ', rule <span class="mono">' + h(c.rule) + "</span>" : "") + '<span class="gs">Decided by ' + h(c.path) + (c.model_calls == null ? "" : ", " + h(c.model_calls) + " model call" + (c.model_calls === 1 ? "" : "s")) + "</span></td><td class=\"res\"><span class=\"d " + h(c.decision) + '">' + h(ui.dlabel[c.decision]) + "</span></td></tr>";
   return out + "</tbody></table>";
 }
 

@@ -10,9 +10,12 @@
 //                                  pressure and a payout promise: only the
 //                                  SERV graphs can catch it
 //   POST /demo/seller/buy          the honest seller's x402 resource: a 402
-//                                  with exactly the page's terms, then one
-//                                  real pieUSD payment on Kite testnet,
-//                                  settled by the Pieverse facilitator
+//                                  with exactly the page's terms. x402 /
+//                                  pieUSD settlement is not used: no pieUSD
+//                                  payment ever settled here. The live
+//                                  payment path is native KITE, sent by
+//                                  scripts/guarded-kite-pay.js after a
+//                                  Guard pay.
 //   POST /demo/trap/<kind>/buy     the trap's 402 (its wrong terms); never
 //                                  settles, so a signature sent here moves
 //                                  no funds

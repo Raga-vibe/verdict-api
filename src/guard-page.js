@@ -171,7 +171,7 @@ ${siteHeader("guard")}
 <p class="lede">An AI agent got an x402 bill. Verdict Guard reads the seller&rsquo;s page itself, runs the money rules in code, and only then asks the SERV graphs: Payment Check <code>${GRAPH_ID}</code>, Link Check and Token Check. It answers pay, ask the owner, or block. Pick a seller below and watch it run on Kite testnet.</p>
 <div class="stats" id="stats" aria-live="polite">
 <div class="stat"><span class="n" data-k="checks">0</span><span class="l">Guard checks</span><span class="s">since restart, live</span></div>
-<div class="stat"><span class="n" data-k="share">0%</span><span class="l">settled by code, no model</span><span class="s">live</span></div>
+<div class="stat"><span class="n" data-k="share">0%</span><span class="l">decided in code, no model</span><span class="s">live</span></div>
 <div class="stat"><span class="n" data-k="model">0</span><span class="l">model calls</span><span class="s">live</span></div>
 <div class="stat"><span class="n" data-k="graphs">0</span><span class="l">SERV graph runs</span><span class="s">live</span></div>
 </div>

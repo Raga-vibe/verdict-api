@@ -2,7 +2,7 @@
   "name": "verdict-api",
   "version": "0.1.0",
   "license": "MIT",
-  "description": "Pay-per-call verdicts for AI agents. x402 on Kite, reasoning by SERV.",
+  "description": "Payment check for AI agents on Kite testnet. Native KITE payment path, reasoning by SERV.",
   "type": "module",
   "main": "src/server.js",
   "scripts": {

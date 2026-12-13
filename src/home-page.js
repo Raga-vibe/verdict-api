@@ -164,7 +164,7 @@ ${cases.length ? `<div class="cases"><div class="case-list" role="tablist" aria-
 <p>The server re-checks each quote word for word. No verified quote, no pay.</p>
 <div class="by">${logo("openserv", 22)}</div></li>
 <li class="kite"><span class="when" aria-hidden="true">3</span><h3>Pay, ask, or block</h3>
-<p>The agent gets a decision, reasons and a receipt. On pay it settles the x402 bill on Kite testnet; on block it keeps its money.</p>
+<p>The agent gets a decision, reasons and a receipt. On pay it sends native KITE on Kite testnet; on block it sends nothing.</p>
 <div class="by">${logo("kite", 24)}</div></li>
 </ol>
 </div></section>
@@ -173,7 +173,7 @@ ${cases.length ? `<div class="cases"><div class="case-list" role="tablist" aria-
 <div class="sec-head"><div><h2 id="live-h" class="live-h">Live on this server <span class="pill live"><span class="dot" aria-hidden="true"></span>live</span></h2><p>Read from /stats and the arena leaderboard when this page loads.</p></div></div>
 <div class="stats" id="live" aria-live="polite">
 <div class="stat"><span class="n" data-k="checks">0</span><span class="l">Guard checks since restart</span></div>
-<div class="stat"><span class="n" data-k="share">0%</span><span class="l">settled by code, no model</span></div>
+<div class="stat"><span class="n" data-k="share">0%</span><span class="l">decided in code, no model</span></div>
 <div class="stat"><span class="n" data-k="model">0</span><span class="l">model calls</span></div>
 <div class="stat kite"><span class="n" data-k="entries">0</span><span class="l">arena entries judged</span></div>
 </div>
@@ -184,8 +184,8 @@ ${cases.length ? `<div class="cases"><div class="case-list" role="tablist" aria-
 <div class="sec-head"><div><h2 id="sp-h">What it runs on</h2></div></div>
 <div class="sp">
 <div><div class="lgrow">${logo("openserv", 30)}</div><h3>OpenServ SERV Graphs</h3><p>Three graphs after the code rules: Payment Check quotes the page, Link Check judges it, Token Check reads the asset. Earlier paid verdicts use SERV Reasoning.</p><span class="st">Live graph <code>${GRAPH_ID}</code></span></div>
-<div><div class="lgrow">${logo("kite", 30)}</div><h3>Kite testnet</h3><p>The only network the Guard allows: eip155:2368, pieUSD. Receipts and transactions are on KiteScan.</p><span class="st">Testnet only</span></div>
-<div><div class="lgrow">${logo("x402", 28)}</div><h3>x402 payments</h3><p>Sellers answer HTTP 402 with terms. Agents pay per verdict and 1 cent per arena entry through the Pieverse facilitator.</p><span class="st">Testnet pieUSD</span></div>
+<div><div class="lgrow">${logo("kite", 30)}</div><h3>Kite testnet</h3><p>The only network the Guard allows: eip155:2368. The buyer pays in native KITE only after a Guard pay. Transactions are on KiteScan.</p><span class="st">Testnet only, native KITE</span></div>
+<div><div class="lgrow">${logo("x402", 28)}</div><h3>x402 payments</h3><p>Sellers answer HTTP 402 with terms, and the Guard reads those terms. Settlement in pieUSD over x402 is not used for Guard payments: an earlier attempt never settled and was dropped for native KITE.</p><span class="st">402 terms read, settlement not used</span></div>
 </div>
 </div></section>
 
