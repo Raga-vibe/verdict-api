@@ -137,6 +137,7 @@ test("home hero does not claim the payments run on x402", () => {
   const p = homePage();
   assert.doesNotMatch(p, /runs on Kite testnet with x402/);
   assert.match(p, /HTTP 402 bills/);
+  assert.doesNotMatch(p, /pieusd/i);
 });
 
 test("dashboard polling cannot hang on one request", () => {

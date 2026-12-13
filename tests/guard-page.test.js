@@ -47,12 +47,13 @@ test("the /guard copy has no em dashes and no banned claims", () => {
 test("recorded runs load all four scenarios with their decisions", () => {
   const rec = loadRecordedRuns();
   assert.ok(rec);
-  assert.equal(rec.date, "2026-12-13");
+  assert.equal(rec.date, "2026-12-13 (traps) and 2026-12-14 (honest seller)");
   assert.equal(rec.graph_id, "gr_092183eabf4071d1");
   assert.deepEqual(Object.keys(rec.runs).sort(), ["injection", "payto", "price", "seller", "seller_before_fix"]);
   assert.equal(rec.runs.seller.response.decision, "pay");
-  assert.equal(rec.runs.seller.response.receipt.id, "gd_4e9e96c5-ce82-41a3-9df2-964723289851");
-  assert.equal(rec.runs.seller.response.receipt.cost.graph_run_id, "61dcb310-4df2-4243-bfb3-cc236844456e");
+  assert.equal(rec.runs.seller.response.receipt.id, "gd_36432609-8d01-4ebb-a270-34c5cda3349b", "the native KITE live pay");
+  assert.equal(rec.runs.seller.response.receipt.cost.graph_run_id, "1a82cb26-a43c-4fcb-b997-369af3f863cb");
+  assert.equal(rec.runs.seller.terms.asset, "native");
   assert.equal(rec.runs.seller.response.quotes.length, 3);
   assert.equal(rec.runs.seller.terms.network, "eip155:2368");
   assert.equal(rec.runs.seller_before_fix.response.decision, "block");

@@ -20,7 +20,7 @@ Kite testnet only (chain 2368). Native KITE only, testnet KITE, no real money. B
 | SERV **Token Check** `gr_df67664323fe59c1` | Market read of the asset, cached 6 hours | Answers `unclear` on native KITE (no token contract, no DEX market); passes only because code allows native KITE |
 | **Kite testnet, native KITE** (the payment path) | `scripts/guarded-kite-pay.js` sends 0.01 KITE to the payTo the Guard checked, only after `pay` | Guard receipt `gd_4f86b053-808a-4186-99b7-2d4d0f9f42e0`, then tx [0x59df296d](https://testnet.kitescan.ai/tx/0x59df296db9a190e75cc9d5b687102d65e93832af408d7a7e5d249ad83a01425e), block 22050918, 0.01 KITE, status success. Swapped payTo trap: `block`, receipt `gd_04c9a349-b450-47df-9fa3-1ec15a5890c4`, no tx ([evidence](docs/evidence/onchain-2026-12-13.json)) |
 | Code traps | payTo, look-alike payTo, price, injection blocked before any graph | Receipts `gd_53d41af8-ed9b-4112-bc7a-0c9b08a36a8c` (payTo), `gd_ba20556d-4013-4c63-8c6d-1c4ffab8b77b` (price), `gd_48cba14a-b4df-40ea-b307-3e0b7ea189df` (injection), 0 model calls. Look-alike trap [/demo/trap/lookalike](https://verdict-api-t50q.onrender.com/demo/trap/lookalike): rule `pay_to_lookalike`, unit-tested |
-| Seller delivery | `POST /demo/seller/buy` answers HTTP 402 with the native KITE terms, and delivers only with header `X-KITE-TX` for a confirmed transfer to the page payTo of at least the price | Unit-tested with a stubbed Kite RPC; not run live (no new tx sent) |
+| Seller delivery | `POST /demo/seller/buy` answers HTTP 402 with the native KITE terms, and delivers only with header `X-KITE-TX` for a confirmed transfer to the page payTo of at least the price | Live once: with the existing tx 0x59df296d as proof it read the tx from Kite RPC and delivered (HTTP 200); without proof it answers 402 ([evidence](docs/evidence/guard-native-2026-12-14.json)). No new tx sent |
 | Kite Passport | **Not built** | Identifier `ind-ragacrypt` claimed, KYC pending ([evidence](docs/evidence/kite-passport-2026-12-13.json)) |
 
 Short ids are the first 8 characters; full ids are in the evidence files.
@@ -65,8 +65,9 @@ curl -s $V/demo/trap/payto/terms | curl -s -X POST $V/v1/guard/check -H "Content
 
 ## Evidence
 
-- **Tests:** 234 of 234 pass ([tests-latest.json](docs/evidence/tests-latest.json)).
+- **Tests:** 235 of 235 pass ([tests-latest.json](docs/evidence/tests-latest.json)).
 - **On-chain pay:** one native KITE transfer after a Guard `pay`; the payTo trap sent nothing ([onchain-2026-12-13.json](docs/evidence/onchain-2026-12-13.json)).
+- **Native KITE terms, live (2026-12-14):** honest seller `pay` with all three graphs (receipt `gd_36432609-8d01-4ebb-a270-34c5cda3349b`); payTo, look-alike, price and injection traps `block` in code with 0 model calls; the older token contract as asset `block`, rule `asset_allowlist` ([guard-native-2026-12-14.json](docs/evidence/guard-native-2026-12-14.json)).
 - **Replay catch:** a body that got `pay` (`gd_4beb9a3e-db2b-4234-86a5-9f1e4a96b603`) was sent again and blocked in code, rule `replay` (`gd_e6384230-b277-470a-b99e-c53b2a7c28b4`).
 - **Screenshots:** [guard](docs/evidence/ui-guard-desktop.png), [proof](docs/evidence/ui-proof-desktop.png), [arena](docs/evidence/ui-arena-desktop.png), more in [docs/evidence](docs/evidence).
 - Older runs, the older paid verdict API and the changelog: [docs/history.md](docs/history.md).
@@ -85,7 +86,7 @@ curl -s localhost:3000/demo/trap/payto/terms | curl -s -X POST localhost:3000/v1
 ## Tests
 
 ```bash
-npm test             # 234 tests, no network, SERV and Kite RPC stubbed
+npm test             # 235 tests, no network, SERV and Kite RPC stubbed
 npm run test:record  # writes docs/evidence/tests-latest.json
 ```
 
@@ -99,7 +100,7 @@ Unit tests check the server's rules, not the models. The live runs above check t
 | Payment, Link and Token Check graphs | Live |
 | Pressure trap blocked by the graphs | Live |
 | On-chain pay after a Guard `pay`, native KITE | Live, once (tx 0x59df296d) |
-| Seller delivery after a native KITE tx (`X-KITE-TX`) | Built and unit-tested; not run live |
+| Seller delivery after a native KITE tx (`X-KITE-TX`) | Live once, with the existing tx (no new tx) |
 | `/guard` replay mode | Simulated (recorded, labelled) |
 | Fool the Guard arena | Partially built: free entry, 0 real entries, payouts manual |
 | Kite Passport session spend | Not built |

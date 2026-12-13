@@ -69,8 +69,19 @@ test("GET /docs is the Guard API reference, native KITE only", async () => {
   assert.doesNotMatch(s, /settle[sd]? (over|via|through) x402/i);
 });
 
+test("the recorded honest run is the native KITE live pay", async () => {
+  const { loadRecordedRuns } = await import("../src/guard-page.js");
+  const rec = loadRecordedRuns();
+  assert.equal(rec.runs.seller.terms.asset, "native");
+  assert.equal(rec.runs.seller.response.decision, "pay");
+  assert.equal(rec.runs.seller.response.receipt.id, "gd_36432609-8d01-4ebb-a270-34c5cda3349b");
+  const shared = await import("../src/ui-shared.js");
+  const row = shared.recordedGuardResults().rows.find((r) => r.variant === "seller");
+  assert.equal(row.receipt, "gd_36432609-8d01-4ebb-a270-34c5cda3349b");
+});
+
 test("no page a judge opens mentions pieUSD", async () => {
-  const pages = ["/arena", "/proof", "/docs", "/dashboard", "/demo/seller", "/demo/trap/payto", "/demo/trap/lookalike", "/demo/trap/price", "/demo/trap/injection", "/demo/trap/pressure"];
+  const pages = ["/", "/guard", "/arena", "/proof", "/docs", "/dashboard", "/demo/seller", "/demo/trap/payto", "/demo/trap/lookalike", "/demo/trap/price", "/demo/trap/injection", "/demo/trap/pressure"];
   for (const p of pages) assert.doesNotMatch(await html(p), /pieusd/i, p);
   const readme = (await import("node:fs")).readFileSync(new URL("../README.md", import.meta.url), "utf8");
   assert.doesNotMatch(readme, /pieusd/i, "README");
@@ -88,7 +99,7 @@ test("GET /arena has rules, win rule, leaderboard, form and trap links", async (
 test("GET /proof renders evidence, graph runs, tests and CI", async () => {
   const s = await html("/proof");
   clean("/proof", s);
-  for (const k of ["gr_092183eabf4071d1", "61dcb310-4df2-4243-bfb3-cc236844456e", "gd_4e9e96c5-ce82-41a3-9df2-964723289851", "gd_eeaca6f3-e28a-4cbf-abbd-97ee6cbe8152", "pay_to_mismatch", "price_mismatch", "actions/workflows/test.yml/badge.svg", "test cases", "testnet.kitescan.ai/tx/0x460a644c", "guard-2026-12-13.json"]) assert.ok(s.includes(k), `proof missing ${k}`);
+  for (const k of ["gr_092183eabf4071d1", "1a82cb26-a43c-4fcb-b997-369af3f863cb", "gd_36432609-8d01-4ebb-a270-34c5cda3349b", "gd_eeaca6f3-e28a-4cbf-abbd-97ee6cbe8152", "pay_to_mismatch", "price_mismatch", "actions/workflows/test.yml/badge.svg", "test cases", "testnet.kitescan.ai/tx/0x460a644c", "guard-2026-12-13.json"]) assert.ok(s.includes(k), `proof missing ${k}`);
 });
 
 test("proof page links KiteScan for tx hashes in onchain-*.json", () => {
@@ -143,7 +154,7 @@ test("home shows the recorded pay and block approval cards and the decision tabl
   assert.ok(s.includes("Every check, row by row"));
   assert.ok(s.includes('class="ac') && s.includes("Honest seller: pay") && s.includes("Swapped payTo: block"));
   for (const id of ["gr_092183eabf4071d1", "gr_b2b6808de28eff21", "gr_df67664323fe59c1"]) assert.ok(s.includes(id), `graph ${id}`);
-  for (const r of ["gd_de6c9972-f65c-4c9e-8613-c8a825bd1028", "gd_a3942109-4e85-4cde-9ce2-566fb8282b68", "gd_4e9e96c5-ce82-41a3-9df2-964723289851"]) assert.ok(s.includes(r), `receipt ${r}`);
+  for (const r of ["gd_de6c9972-f65c-4c9e-8613-c8a825bd1028", "gd_a3942109-4e85-4cde-9ce2-566fb8282b68", "gd_36432609-8d01-4ebb-a270-34c5cda3349b"]) assert.ok(s.includes(r), `receipt ${r}`);
   assert.ok(s.includes('class="dt reveal"') && s.includes("tr class=\"row hit"), "deciding row lit");
 });
 
