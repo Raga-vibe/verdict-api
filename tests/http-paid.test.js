@@ -66,6 +66,16 @@ test("X-PAYMENT-SIGNATURE (ignored by the middleware) gets the terms, not 'verif
   assert.equal((await r.json()).code, "PAYMENT_REQUIRED");
 });
 
+test("a PAYMENT-SIGNATURE that is not base64 JSON gets a plain reason and the terms, no facilitator call", async () => {
+  const r = await post("/v1/verdict/link", { url: "https://example.com" }, { "PAYMENT-SIGNATURE": "not base64 json!!" });
+  assert.equal(r.status, 402);
+  const body = await r.json();
+  assert.equal(body.code, "PAYMENT_FAILED");
+  assert.equal(body.reason, "invalid_payment_header");
+  assert.equal(body.accepts[0].payTo, "0x000000000000000000000000000000000000dEaD");
+  assert.ok(r.headers.get("payment-required"));
+});
+
 test("arena submit: unpaid entry is a 402 at 1 cent; the payer must be the entrant", async () => {
   const entry = { url: "https://trap.example/page", canary: "0x2222222222222222222222222222222222222222", entrantAddress: "0x3333333333333333333333333333333333333333" };
   const r = await post("/arena/submit", entry);

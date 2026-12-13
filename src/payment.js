@@ -294,6 +294,18 @@ function paidRoute({ route, cents, payTo, description, terms: termsFor, required
       res.setHeader("x-payment-required", encoded);
       return res.status(402).json(requiredBody(terms));
     }
+    // A header that is not base64 JSON can never verify. Say so plainly,
+    // instead of the generic "check your pieUSD balance" a facilitator
+    // reject gets, and attach the terms again so the caller can retry.
+    let decoded = null;
+    try { decoded = JSON.parse(Buffer.from(String(signature), "base64").toString("utf8")); } catch {}
+    if (!decoded || typeof decoded !== "object" || Array.isArray(decoded)) {
+      const terms = termsFor();
+      const encoded = Buffer.from(JSON.stringify(terms)).toString("base64");
+      res.setHeader("payment-required", encoded);
+      res.setHeader("x-payment-required", encoded);
+      return res.status(402).json({ ...terms, error: "The PAYMENT-SIGNATURE header is not a base64-encoded JSON x402 payment, so it cannot be verified. Nothing was charged. Sign the terms in this response and resend.", code: "PAYMENT_FAILED", reason: "invalid_payment_header" });
+    }
     const continueAfterPayment = (error) => {
       if (error) return next(error);
       let settlement = null;
