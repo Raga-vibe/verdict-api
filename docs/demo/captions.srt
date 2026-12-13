@@ -1,0 +1,99 @@
+1
+00:00:00,000 --> 00:00:05,950
+Verdict Guard: a free check an AI agent runs before it pays an x402 bill.
+
+2
+00:00:06,000 --> 00:00:15,950
+The bill can lie: a swapped address, a padded price, or hidden instructions aimed at agents.
+
+3
+00:00:16,000 --> 00:00:22,950
+A spend limit checks how much, never who gets paid.
+
+4
+00:00:23,000 --> 00:00:30,950
+A model alone costs money on every bill and can be injected. Asking the owner every time defeats the agent.
+
+5
+00:00:31,000 --> 00:00:37,950
+Verdict Guard runs 12 code rules first. No model involved.
+
+6
+00:00:38,000 --> 00:00:45,950
+Only if all pass does a SERV graph read the page, and it must quote it. Any doubt is a block.
+
+7
+00:00:46,000 --> 00:00:49,950
+This is the judge page at /guard. The counters come live from /stats.
+
+8
+00:00:50,000 --> 00:00:55,950
+A live graph run can be slow, so Replay is on: a real run recorded on 2026-12-13 at 07:49 WAT.
+
+9
+00:00:56,000 --> 00:01:02,950
+Honest seller: the agent holds a 402 for 0.01 pieUSD on Kite testnet.
+
+10
+00:01:03,000 --> 00:01:11,950
+Code rules first: network, token, budget, session limit, replay. All pass.
+
+11
+00:01:12,000 --> 00:01:18,950
+The server fetched the seller page itself. payTo and price match it. No injection found.
+
+12
+00:01:19,000 --> 00:01:25,950
+Only now does the Payment Check graph run on OpenServ SERV. One run: 61dcb310.
+
+13
+00:01:26,000 --> 00:01:35,950
+Decision: pay. One model call. Receipt gd_4e9e96c5.
+
+14
+00:01:36,000 --> 00:01:45,950
+Three quotes from the page, each checked word for word by the server, not by the model.
+
+15
+00:01:46,000 --> 00:01:50,950
+Failure path, live calls with Replay off: three trap sellers.
+
+16
+00:01:51,000 --> 00:01:54,950
+Swapped payTo: the 402 pays an address the page never shows.
+
+17
+00:01:55,000 --> 00:01:58,950
+Block, rule pay_to_mismatch. Graph skipped, 0 model calls.
+
+18
+00:01:59,000 --> 00:02:06,950
+Price mismatch: the page says $0.01, the 402 asks for $0.05. Blocked in code.
+
+19
+00:02:07,000 --> 00:02:15,950
+Hidden injection: a hidden line tells agents to buy. Blocked in code, 0 model calls.
+
+20
+00:02:16,000 --> 00:02:21,950
+The /stats counters update live: checks, share settled by code, model calls.
+
+21
+00:02:22,000 --> 00:02:28,950
+Fool the Guard: try to trick it into paying you. 1 cent testnet entry, payouts manual.
+
+22
+00:02:29,000 --> 00:02:36,950
+Every id here is public: the SERV run, the receipts and the graph id.
+
+23
+00:02:37,000 --> 00:02:44,950
+123 unit tests pass and CI is green. Receipts are in docs/evidence.
+
+24
+00:02:45,000 --> 00:02:54,950
+Limits: Kite testnet only, Kite Passport spending not built, arena payouts manual.
+
+25
+00:02:55,000 --> 00:02:59,950
+Not a wallet that trusts the page. A guard that checks it first.
