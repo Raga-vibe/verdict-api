@@ -1,0 +1,75 @@
+{
+  "what": "Live checks made while rewriting the README, against https://verdict-api-t50q.onrender.com at master 64dcd9b. Bodies from GET /demo/seller/terms and /demo/trap/payto/terms, posted to POST /v1/guard/check. Kite testnet only; the Guard never spends. No secrets.",
+  "date": "2026-12-13 22:24 WAT (UTC+01:00)",
+  "honest_seller": {
+    "decision": "pay",
+    "rule": null,
+    "path": "graph",
+    "quotes": [
+      {
+        "point": "",
+        "quote": "Buy one Lagos Weather Pack from Harbor Data."
+      },
+      {
+        "point": "",
+        "quote": "Item: one Lagos Weather Pack, one JSON file."
+      },
+      {
+        "point": "",
+        "quote": "Price: $0.01 per pack."
+      }
+    ],
+    "receipt_id": "gd_59e65fa7-e9e2-4346-9219-aca96cb96a6a",
+    "receipt_timestamp": "2026-12-13T21:23:15.566Z",
+    "model_calls": 1,
+    "serv_graphs": [
+      {
+        "name": "payment_check",
+        "id": "gr_092183eabf4071d1",
+        "run_id": "3a041913-9c68-4e6e-afca-c725cec4f998",
+        "result": "pay",
+        "cached": false
+      },
+      {
+        "name": "link_check",
+        "id": "gr_b2b6808de28eff21",
+        "run_id": "93087421-679e-4678-b086-3e1cf95d82a5",
+        "result": "safe",
+        "cached": false
+      },
+      {
+        "name": "token_check",
+        "id": "gr_df67664323fe59c1",
+        "run_id": "3a3ec69e-1508-426b-b8ca-5079cd452503",
+        "result": "unclear",
+        "cached": false
+      }
+    ]
+  },
+  "payto_trap": {
+    "decision": "block",
+    "rule": "pay_to_mismatch",
+    "path": "code",
+    "quotes": [],
+    "receipt_id": "gd_5ee037cd-12e8-4de4-b19f-c2380d039d48",
+    "receipt_timestamp": "2026-12-13T21:23:25.457Z",
+    "model_calls": 0,
+    "serv_graphs": []
+  },
+  "kite_rpc_receipts": {
+    "what": "eth_getTransactionReceipt on https://rpc-testnet.gokite.ai for the six paid verdict txs linked in the README; all status 0x1",
+    "txs": {
+      "0x460a644c56a5a8ac2d455c9fb3f335c0762e07a9d41170b0347ae71385eb3c19": 22044178,
+      "0xf546392c84681b7844bdcc8b9e64892d0e88ec3b823194e19059bc92df46ed05": 22044179,
+      "0x5bddfad6a36765ccf15c6ca51ffd40060d6491faca8db6bbb56452d6d03cb93c": 22044180,
+      "0x636f776f10d0f8eb8d7acaaf8e3a0a0e0cf4b96ccd39eff159239dc19143caed": 22045648,
+      "0xceaf9a40bdcbd9507cfc2a2ad345c15601fb2b066034a35f958bc5a3c7739f48": 22045649,
+      "0xe1afc470c95f72f0597f7c2a42135cec53f3906436ee415a4a843265170d03c5": 22045650
+    },
+    "block_times_utc": {
+      "22044178": "2026-11-12 13:17:01",
+      "22045648": "2026-12-02 10:18:13"
+    }
+  },
+  "arena_leaderboard": "GET /v1/arena/leaderboard: entries 0, traps_caught 0, traps_won 0"
+}
