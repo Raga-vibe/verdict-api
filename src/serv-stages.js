@@ -81,7 +81,7 @@ export function parseVerdictOutput(raw) {
   return {
     verdict,
     confidence: c,
-    summary: typeof r.summary === "string" ? r.summary.slice(0, 400) : "",
+    summary: typeof r.summary === "string" ? r.summary.slice(0, 240) : "",
     reasons: Array.isArray(r.reasons) ? r.reasons.filter((x) => isObj(x) && typeof x.quote === "string") : [],
     injection_detected: r.injection_detected === true,
     red_flags: Array.isArray(checks.red_flags) ? checks.red_flags.map(String).slice(0, 10) : Array.isArray(r.red_flags) ? r.red_flags.map(String).slice(0, 10) : [],

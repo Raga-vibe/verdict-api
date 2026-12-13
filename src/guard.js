@@ -43,7 +43,7 @@ import { runStage, STAGE_NAMES, EST_USD_PER_GRAPH_RUN } from "./serv-stages.js";
 // Public shape of one serv_graphs entry for the receipt and the response.
 export function publicGraphEntry(g) {
   const out = { name: g.name, id: g.id ?? null, run_id: g.run_id ?? null, result: g.result ?? null, ok: Boolean(g.ok), live_run: Boolean(g.live_run), cached: Boolean(g.cached) };
-  for (const k of ["cached_at", "confidence", "quotes_verified", "quotes_dropped", "pairs", "no_market_data", "reason"]) if (g[k] !== undefined) out[k] = g[k];
+  for (const k of ["cached_at", "confidence", "quotes_verified", "quotes_dropped", "pairs", "no_market_data", "reason", "summary"]) if (g[k] !== undefined) out[k] = g[k];
   if (Array.isArray(g.red_flags) && g.red_flags.length) out.red_flags = g.red_flags.slice(0, 5);
   return out;
 }
@@ -430,7 +430,9 @@ async function runCheck(body, deps) {
       const failed = extras.filter((g) => !g.ok);
       let out = args;
       if (failed.length && args.decision !== "block") {
-        out = { ...args, decision: "block", rule: `${failed[0].name}_block`, reasons: failed.map((g) => g.reason) };
+        // The failed stages first, then what the Payment Check graph said,
+        // so a reader sees both why it blocked and what the graph read.
+        out = { ...args, decision: "block", rule: `${failed[0].name}_block`, reasons: [...failed.map((g) => g.reason), ...args.reasons.map((x) => `Payment Check graph (${args.decision}): ${x}`)] };
       } else if (failed.length) {
         out = { ...args, reasons: [...args.reasons, ...failed.map((g) => g.reason)] };
       }
