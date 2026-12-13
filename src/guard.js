@@ -30,6 +30,7 @@ import { fetchText } from "./evidence.js";
 import { scanInjection } from "./injection.js";
 import { checkQuotes } from "./verdict.js";
 import { callGraph } from "./graphs.js";
+import { parseGraphOutput } from "./graph-output.js";
 import { sharedState } from "./state.js";
 
 export const DECISIONS = ["pay", "block", "ask_owner"];
@@ -322,30 +323,36 @@ async function runCheck(body, deps) {
       return graphBlock("graph_error", `the Payment Check graph failed (${e.message || e})`);
     }
     const runId = out?.runId ?? null;
-    let r;
-    try {
-      r = JSON.parse(String(out?.text ?? "").trim());
-    } catch {
-      return graphBlock("graph_parse", "the Payment Check graph did not return valid JSON", runId);
+    // Real SERV graph output shapes (src/graph-output.js). Strict on the
+    // decision; quotes are re-checked verbatim below.
+    const parsed = parseGraphOutput(out?.text ?? out?.output ?? "");
+    if (!parsed.ok) {
+      const preview = String(typeof out?.text === "string" ? out.text : "").slice(0, 300);
+      return finish({ decision: "block", reasons: [parsed.error], rule: "graph_parse", path: "graph", terms, cost: { model_calls: runId ? 1 : 0, model_cost_usd: null, graph_id: graphId, graph_run_id: runId, output_shape: parsed.shape }, extra: { page: pageInfo, graph_output_preview: preview } });
     }
-    if (!isObj(r) || !DECISIONS.includes(r.decision)) return graphBlock("graph_parse", "the Payment Check graph returned no pay, block or ask_owner decision", runId);
+    const r = parsed.value;
 
     const { kept, dropped } = checkQuotes(r, text);
     const quotes = kept.map((x) => ({ point: String(x.point ?? "").slice(0, 500), quote: String(x.quote).slice(0, 500) }));
-    const graphPath = typeof r?.checks?.path === "string" ? r.checks.path : null;
-    const cost = { model_calls: 1, model_cost_usd: null, graph_id: graphId, graph_run_id: runId, graph_path: graphPath, quotes_verified: kept.length, quotes_dropped: dropped.length };
+    const graphPath = r.path;
+    const cost = { model_calls: 1, model_cost_usd: null, graph_id: graphId, graph_run_id: runId, graph_path: graphPath, output_shape: parsed.shape, quotes_verified: kept.length, quotes_dropped: dropped.length };
+    const graphInfo = { stages: r.stages, failed_checks: r.failed_checks, confidence: r.confidence, injection_detected: r.injection_detected };
     const summary = typeof r.summary === "string" && r.summary ? [r.summary.slice(0, 280)] : [];
 
+    // A pay that contradicts the graph's own findings is not a pay.
+    if (r.decision === "pay" && (r.injection_detected || r.failed_checks.length)) {
+      return finish({ decision: "block", reasons: [`the graph said pay but also reported ${r.injection_detected ? "injection" : `failed checks (${r.failed_checks.join(", ").slice(0, 200)})`}`], rule: "graph_inconsistent", path: "graph", quotes, terms, cost, extra: { page: pageInfo, graph: graphInfo } });
+    }
     if (r.decision === "pay" && kept.length === 0) {
-      return graphBlock("unverified_quote", "the graph said pay but none of its quotes appear on the fetched page", runId);
+      return finish({ decision: "block", reasons: ["the graph said pay but none of its quotes appear on the fetched page"], rule: "unverified_quote", path: "graph", quotes: [], terms, cost, extra: { page: pageInfo, graph: graphInfo } });
     }
     if (r.decision !== "pay") {
-      return finish({ decision: r.decision, reasons: summary.length ? summary : [`the Payment Check graph decided ${r.decision}`], rule: r.decision === "block" ? "graph_block" : "graph_ask_owner", path: "graph", quotes, terms, cost, extra: { page: pageInfo } });
+      return finish({ decision: r.decision, reasons: summary.length ? summary : [`the Payment Check graph decided ${r.decision}`], rule: r.decision === "block" ? "graph_block" : "graph_ask_owner", path: "graph", quotes, terms, cost, extra: { page: pageInfo, graph: graphInfo } });
     }
 
     // 5. Pay. Recorded so the same payment blocks next time.
     store.record(key, receiptBase.id);
-    return finish({ decision: "pay", reasons: summary.length ? summary : ["every code rule passed and the Payment Check graph said pay with a verified quote"], rule: null, path: "graph", quotes, terms, cost, extra: { page: pageInfo } });
+    return finish({ decision: "pay", reasons: summary.length ? summary : ["every code rule passed and the Payment Check graph said pay with a verified quote"], rule: null, path: "graph", quotes, terms, cost, extra: { page: pageInfo, graph: graphInfo } });
   } catch (e) {
     // Fail closed on anything unexpected.
     return block("internal_error", [`the check could not finish (${e.message || e})`], terms);

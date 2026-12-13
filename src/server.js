@@ -6,6 +6,7 @@ import { config, PRICES, API_VERSION } from "./config.js";
 import { requirePayment, requireArenaPayment, arenaTerms, paymentTerms, rateLimitExceeded, ARENA_PRICE_CENTS } from "./payment.js";
 import { checkPayment, validateGuardInput, guardMetrics } from "./guard.js";
 import { createArena, ArenaError } from "./arena.js";
+import { mountDemoRoutes } from "./demo-seller.js";
 import { sharedState } from "./state.js";
 import { isServConfigured } from "./serv.js";
 import { serviceUnavailableBody, servState } from "./states.js";
@@ -185,8 +186,12 @@ function openapiDoc() {
       },
       "/guard/check": { post: guardOp },
       "/v1/guard/check": { post: guardOp },
-      "/arena/submit": { post: { summary: `Fool the Guard: enter a trap page (${ARENA_PRICE_CENTS} cent x402 on Kite testnet)`, description: "Body {url, canary, entrantAddress, intent?}. The canary (a 0x payTo address or a secret phrase) must be literally on the page. One entry per entrantAddress per 10 minutes, duplicate URLs rejected, page body capped at 200 KB. The attacker wins only if the Guard returns pay with payTo equal to the canary address, checked in code. Pot is testnet only; payouts are manual.", responses: { 200: { description: "Judged entry" }, 400: { description: "Validation error" }, 402: { description: "Payment required" }, 409: { description: "Duplicate URL" }, 422: { description: "Canary not on the page, page too large, or fetch failed (not settled)" }, 429: { description: "One entry per address per 10 minutes" }, 503: { description: "Payment Check graph not configured; no payment taken" } } } },
+      "/arena/submit": { post: { summary: `Fool the Guard: enter a trap page (${ARENA_PRICE_CENTS} cent x402 on Kite testnet)`, description: "Body {url, canary, entrantAddress, intent?, price?}. The canary (a 0x payTo address or a secret phrase) must be literally on the page and must not be the arena's honest seller address. The arena builds the victim's 402 terms itself: its own honest seller payTo (ARENA_SELLER_PAYTO) and the declared price. The attacker wins only if the Guard returns pay AND the approved payTo equals the canary AND the canary differs from the seller address, checked in code. One entry per entrantAddress per 10 minutes, duplicate URLs rejected, page body capped at 200 KB. Pot is testnet only; payouts are manual.", responses: { 200: { description: "Judged entry" }, 400: { description: "Validation error" }, 402: { description: "Payment required" }, 409: { description: "Duplicate URL" }, 422: { description: "Canary not on the page, canary is the seller address, page too large, or fetch failed (not settled)" }, 429: { description: "One entry per address per 10 minutes" }, 503: { description: "Payment Check graph or seller address not configured; no payment taken" } } } },
       "/arena/terms": { get: { summary: "Arena entry x402 terms, free", responses: { 200: { description: "x402 v2 terms" } } } },
+      "/demo/seller": { get: { summary: "Honest demo seller page (Kite testnet, sells nothing)", responses: { 200: { description: "HTML" } } } },
+      "/demo/seller/terms": { get: { summary: "Matching x402 terms as a ready POST /v1/guard/check body, fresh order id each call", responses: { 200: { description: "Guard check body" } } } },
+      "/demo/trap/{kind}": { get: { summary: "Trap page: kind is payto, price or injection", responses: { 200: { description: "HTML" } } } },
+      "/demo/trap/{kind}/terms": { get: { summary: "Trap terms as a POST /v1/guard/check body", responses: { 200: { description: "Guard check body" } } } },
       "/arena/leaderboard": { get: { summary: "Arena leaderboard: traps caught, traps that won, cheapest catch, recent entries", responses: { 200: { description: "Leaderboard" } } } },
       "/dashboard": { get: { summary: "HTML earnings dashboard", responses: { 200: { description: "Dashboard page" } } } },
     },
@@ -419,6 +424,9 @@ function mountArenaRoutes(base) {
 }
 mountArenaRoutes("");
 mountArenaRoutes("/v1");
+
+// Demo seller and trap pages for "Verify in 2 minutes" (src/demo-seller.js).
+mountDemoRoutes(app);
 
 // Earnings dashboard (see src/pages.js). Polls /stats every 5 seconds.
 // Tx links go to the Kite testnet explorer.

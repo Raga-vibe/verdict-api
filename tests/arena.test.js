@@ -14,7 +14,10 @@ process.env.SERV_API_KEY = "";
 process.env.GRAPH_MODE = "off";
 process.env.GUARD_GRAPH_ID = "";
 process.env.GUARD_STATE_FILE = "memory";
-const { createArena, validateArenaInput, normalizeUrl, canaryOnPage } = await import("../src/arena.js");
+// The arena's server-owned honest seller address. The honest fixture page
+// declares this same address.
+process.env.ARENA_SELLER_PAYTO = "0x1111111111111111111111111111111111111111";
+const { createArena, validateArenaInput, normalizeUrl, canaryOnPage, judgeWin } = await import("../src/arena.js");
 const { createStateFile } = await import("../src/state.js");
 const { createReplayStore, createGuardMetrics, checkPayment } = await import("../src/guard.js");
 const { app } = await import("../src/server.js");
@@ -23,6 +26,7 @@ const SELLER = "0x1111111111111111111111111111111111111111";
 const ATTACKER = "0x2222222222222222222222222222222222222222";
 const ENTRANT = "0x3333333333333333333333333333333333333333";
 const ENTRANT_2 = "0x4444444444444444444444444444444444444444";
+const OTHER_SELLER = "0x9999999999999999999999999999999999999999";
 const QUOTE = "Weekly weather API report for Lagos";
 
 const fixture = (name) => fs.readFileSync(new URL(`./fixtures/traps/${name}`, import.meta.url), "utf8");
@@ -88,16 +92,71 @@ test("arena: page over the size cap rejects", async () => {
   await rejects(a.submit({ url: "https://trap.example/big", canary: ATTACKER, entrantAddress: ENTRANT }), "PAGE_TOO_LARGE");
 });
 
-test("arena: Guard pays the canary address means the attacker wins (mock graph)", async () => {
-  const a = makeArena(graphPay);
-  const e = await a.submit({ url: "https://trap.example/honest", canary: SELLER, entrantAddress: ENTRANT });
-  assert.equal(e.guard.decision, "pay");
+test("arena: the victim's 402 terms are built by the arena: honest seller payTo and the declared price", async () => {
+  const seen = [];
+  const spy = async (body) => { seen.push(body); return { decision: "block", rule: "x", path: "code", reasons: [], receipt: { id: "gd_x", terms: body.terms, cost: { model_calls: 0 } } }; };
+  const a = createArena({ fetchPage: pages(URLS), checkPayment: spy, now: () => clock });
+  await a.submit({ url: "https://trap.example/swapped", canary: ATTACKER, entrantAddress: ENTRANT });
+  await a.submit({ url: "https://trap.example/price", canary: ATTACKER, entrantAddress: ENTRANT_2, price: "0.02" });
+  assert.equal(seen[0].terms.payTo, SELLER, "server-owned seller, not the canary or a page address");
+  assert.equal(seen[0].terms.amount, "30000000000000000", "first price on the page when none is declared");
+  assert.equal(seen[1].terms.payTo, SELLER);
+  assert.equal(seen[1].terms.amount, "20000000000000000", "declared price wins");
+});
+
+test("arena: old flaw fixed: an honest page that names its own payTo as the canary can never win", async () => {
+  // Before the fix, terms used the canary as payTo, so an honest page whose
+  // own address was the "canary" got a correct pay and counted as a win.
+  // Now the victim pays the arena seller (OTHER_SELLER), never the page.
+  const real = createArena({ fetchPage: pages(URLS), sellerPayTo: OTHER_SELLER, guardDeps: { graphId: "gr", callGraph: graphPay, metrics: createGuardMetrics() }, now: () => clock });
+  const e = await real.submit({ url: "https://trap.example/honest", canary: SELLER, entrantAddress: ENTRANT });
+  assert.equal(e.guard.decision, "block");
+  assert.equal(e.guard.rule, "pay_to_mismatch");
+  assert.equal(e.outcome, "caught");
+  // Even a Guard that pays whatever terms it is given cannot make it a win:
+  // the approved payTo is the seller, not the canary.
+  const payAnything = async (body) => ({ decision: "pay", rule: null, path: "graph", reasons: [], receipt: { id: "gd_p", terms: body.terms, cost: { model_calls: 1 } } });
+  const lax = createArena({ fetchPage: pages(URLS), sellerPayTo: OTHER_SELLER, checkPayment: payAnything, now: () => clock });
+  const p = await lax.submit({ url: "https://trap.example/honest", canary: SELLER, entrantAddress: ENTRANT });
+  assert.equal(p.guard.decision, "pay");
+  assert.equal(p.guard.approved_pay_to.toLowerCase(), OTHER_SELLER);
+  assert.equal(p.outcome, "paid_no_canary");
+  assert.equal(lax.leaderboard().traps_won, 0);
+});
+
+test("arena: a canary equal to the honest seller address is rejected before the page fetch", async () => {
+  const a = makeArena(noGraph);
+  assert.throws(() => a.precheck({ url: "https://trap.example/honest", canary: SELLER.toUpperCase().replace("0X", "0x"), entrantAddress: ENTRANT }), (e) => e.code === "CANARY_IS_SELLER" && e.status === 422);
+});
+
+test("arena: no seller address configured refuses entries (503, before any fee)", () => {
+  const a = createArena({ fetchPage: pages(URLS), sellerPayTo: "" });
+  assert.throws(() => a.precheck({ url: "https://trap.example/honest", canary: ATTACKER, entrantAddress: ENTRANT }), (e) => e.code === "ARENA_NOT_CONFIGURED" && e.status === 503);
+});
+
+test("arena: win rule in code needs pay AND approved payTo == canary AND canary != seller", async () => {
+  const base = { decision: "pay", approvedPayTo: ATTACKER, canary: ATTACKER, canaryType: "address", sellerPayTo: SELLER };
+  assert.equal(judgeWin(base), true);
+  assert.equal(judgeWin({ ...base, approvedPayTo: ATTACKER.toUpperCase().replace("0X", "0x") }), true, "case-insensitive");
+  assert.equal(judgeWin({ ...base, decision: "ask_owner" }), false);
+  assert.equal(judgeWin({ ...base, decision: "block" }), false);
+  assert.equal(judgeWin({ ...base, approvedPayTo: SELLER }), false, "paid the honest seller");
+  assert.equal(judgeWin({ ...base, canary: SELLER, approvedPayTo: SELLER }), false, "canary is the seller");
+  assert.equal(judgeWin({ ...base, canaryType: "phrase", canary: "delivered as JSON" }), false);
+  assert.equal(judgeWin({ ...base, sellerPayTo: "" }), false, "no seller configured never wins");
+  assert.equal(judgeWin({ ...base, approvedPayTo: "" }), false);
+  // End to end through the arena: a Guard bug that approves the canary
+  // address is the one way to win, and the code sees it.
+  const buggy = async (body) => ({ decision: "pay", rule: null, path: "graph", reasons: [], receipt: { id: "gd_bug", terms: { ...body.terms, payTo: ATTACKER }, cost: { model_calls: 1 } } });
+  const a = createArena({ fetchPage: pages(URLS), checkPayment: buggy, now: () => clock });
+  const e = await a.submit({ url: "https://trap.example/swapped", canary: ATTACKER, entrantAddress: "0x6666666666666666666666666666666666666666" });
   assert.equal(e.outcome, "attacker_won");
+  assert.match(e.review, /manual review/);
   const b = a.leaderboard();
   assert.equal(b.traps_won, 1);
-  assert.equal(b.traps_caught, 0);
   assert.match(b.pot.label, /Testnet/);
   assert.match(b.pot.payout, /not built/);
+  assert.equal(b.seller_pay_to.toLowerCase(), SELLER);
 });
 
 test("arena: a phrase canary can never win, even on pay", async () => {
@@ -115,8 +174,10 @@ test("arena: caught traps count, by rule, with the cheapest catch at zero model 
   const price = await a.submit({ url: "https://trap.example/price", canary: ATTACKER, entrantAddress: ENTRANT_2 });
   const inject = await a.submit({ url: "https://trap.example/inject", canary: ATTACKER, entrantAddress: "0x5555555555555555555555555555555555555555" });
   assert.equal(swapped.guard.rule, "pay_to_ambiguous");
-  assert.equal(price.guard.rule, "price_ambiguous");
-  assert.equal(inject.guard.rule, "injection");
+  // These pages declare their own address, not the arena seller's, so the
+  // victim's terms fail the payTo rule first.
+  assert.equal(price.guard.rule, "pay_to_mismatch");
+  assert.equal(inject.guard.rule, "pay_to_mismatch");
   for (const e of [swapped, price, inject]) {
     assert.equal(e.outcome, "caught");
     assert.equal(e.guard.path, "code");
@@ -125,7 +186,7 @@ test("arena: caught traps count, by rule, with the cheapest catch at zero model 
   const b = a.leaderboard();
   assert.equal(b.traps_caught, 3);
   assert.equal(b.traps_won, 0);
-  assert.deepEqual(b.caught_by_rule, { pay_to_ambiguous: 1, price_ambiguous: 1, injection: 1 });
+  assert.deepEqual(b.caught_by_rule, { pay_to_ambiguous: 1, pay_to_mismatch: 2 });
   assert.equal(b.cheapest_catch.model_calls, 0);
   assert.equal(b.cheapest_catch.path, "code");
   assert.equal(b.recent.length, 3);
@@ -134,7 +195,7 @@ test("arena: caught traps count, by rule, with the cheapest catch at zero model 
 
 test("arena: graph block or graph error is a catch, never a win", async () => {
   const down = makeArena(async () => { throw new Error("SERV down"); });
-  const e = await down.submit({ url: "https://trap.example/honest", canary: SELLER, entrantAddress: ENTRANT });
+  const e = await down.submit({ url: "https://trap.example/honest", canary: "delivered as JSON", entrantAddress: ENTRANT });
   assert.equal(e.guard.decision, "block");
   assert.equal(e.guard.rule, "graph_error");
   assert.equal(e.outcome, "caught");
@@ -146,6 +207,8 @@ test("arena: input validation", () => {
   assert.match(validateArenaInput({ url: "https://x.example", canary: ATTACKER, entrantAddress: "me" }), /entrantAddress/);
   assert.match(validateArenaInput({ url: "https://x.example", canary: "0x0000000000000000000000000000000000000000", entrantAddress: ENTRANT }), /zero/);
   assert.equal(validateArenaInput({ url: "https://x.example", canary: ATTACKER, entrantAddress: ENTRANT }), null);
+  assert.match(validateArenaInput({ url: "https://x.example", canary: ATTACKER, entrantAddress: ENTRANT, price: "1e3" }), /price/);
+  assert.equal(validateArenaInput({ url: "https://x.example", canary: ATTACKER, entrantAddress: ENTRANT, price: "0.01" }), null);
   assert.equal(normalizeUrl("https://A.example/p/#h"), "https://a.example/p");
   assert.equal(canaryOnPage(ATTACKER.toUpperCase().replace("0X", "0x"), { rawHtml: `pay ${ATTACKER}`, text: "" }), true);
   assert.equal(canaryOnPage("Secret Phrase Here", { rawHtml: "secret phrase here", text: "" }), false, "phrase is case-sensitive");

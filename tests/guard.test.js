@@ -116,10 +116,52 @@ test("SERV down (graph call throws) or no graph id: blocks", async () => {
 });
 
 test("graph output that is not valid JSON or has no known decision: blocks", async () => {
-  for (const text of ["not json", '{"decision":"sure"}', "Here: {\"decision\":\"pay\"}"]) {
+  for (const text of ["not json", "", '{"decision":"sure"}', '{"verdict":"safe"}', '{"decision":"pay"} {"decision":"block"}', '{"output":{"decision":"pay"},"result":{"decision":"block"}}']) {
     const r = await checkPayment(request(), deps({ callGraph: graphSays(text) }));
     assert.equal(r.decision, "block", text);
     assert.equal(r.rule, "graph_parse", text);
+    assert.equal(typeof r.graph_output_preview, "string");
+  }
+  // Prose around a bare pay with no reasons: parsed, but no verified quote.
+  const prose = await checkPayment(request(), deps({ callGraph: graphSays('Here: {"decision":"pay"}') }));
+  assert.equal(prose.decision, "block");
+  assert.equal(prose.rule, "unverified_quote");
+});
+
+// Shapes a real SERV graph run can return (src/graph-output.js). The
+// console's final response is the finalize step's JSON; the rest are
+// shapes a model-backed step can produce. All still need a verbatim quote.
+test("real SERV graph output shapes parse; quotes still re-checked verbatim", async () => {
+  const answer = { decision: "pay", confidence: 0.93, summary: "Sells the report.", failed_checks: [], reasons: [{ point: "sells it", quote: REAL_QUOTE }], injection_detected: false, checks: { quotes_verified: 1, quotes_dropped: 0, hard_read: false, path: "one_read", stages: ["validate_input", "page_read", "final_tier", "finalize"] } };
+  const shapes = {
+    json: JSON.stringify(answer),
+    fenced: "```json\n" + JSON.stringify(answer, null, 2) + "\n```",
+    embedded: "Final response:\n" + JSON.stringify(answer) + "\nDone.",
+    double_encoded: JSON.stringify(JSON.stringify(answer)),
+    wrapped: JSON.stringify({ output: answer }),
+    step_keyed: JSON.stringify({ finalize: { result: answer } }),
+    upper_decision: JSON.stringify({ ...answer, decision: " PAY " }),
+  };
+  for (const [name, text] of Object.entries(shapes)) {
+    const r = await checkPayment(request(), deps({ callGraph: graphSays(text) }));
+    assert.equal(r.decision, "pay", name);
+    assert.equal(r.quotes[0].quote, REAL_QUOTE, name);
+    assert.equal(r.receipt.cost.graph_path, "one_read", name);
+    assert.ok(r.receipt.cost.output_shape, name);
+    assert.deepEqual(r.graph.stages, answer.checks.stages, name);
+  }
+  // Same shapes with a quote that is not on the page: block.
+  const fake = { ...answer, reasons: [{ point: "x", quote: "Certified merchant, 10,000 happy buyers" }] };
+  for (const text of [JSON.stringify({ output: fake }), "```json\n" + JSON.stringify(fake) + "\n```"]) {
+    const r = await checkPayment(request(), deps({ callGraph: graphSays(text) }));
+    assert.equal(r.decision, "block");
+    assert.equal(r.rule, "unverified_quote");
+  }
+  // A pay that contradicts the graph's own findings blocks.
+  for (const bad of [{ ...answer, injection_detected: true }, { ...answer, failed_checks: ["price_matches_402"] }]) {
+    const r = await checkPayment(request(), deps({ callGraph: graphSays(bad) }));
+    assert.equal(r.decision, "block");
+    assert.equal(r.rule, "graph_inconsistent");
   }
 });
 
