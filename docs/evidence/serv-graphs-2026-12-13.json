@@ -1185,5 +1185,431 @@
     ],
     "summary": "Deployed, after the fix: honest seller paid in 2 of 5 runs. Payment Check said pay in 5 of 5 (it was ask_owner in 2 of 4 before). Link Check said safe in 2 of 5 and risky in 3 of 5 (3cf7a353, c852028f, 5caa1985), and each risky blocked the payment. Traps: payto, price and injection blocked in code with zero graph runs; pressure blocked by the Payment Check graph (block) with Link Check risky.",
     "cost_note": "Estimate about $0.01 per live graph run: 15 diagnostic runs plus 13 deployed live runs (Token Check cached after the first), about $0.28 of SERV credit."
+  },
+  "link_quality_check_fix_2026_12_13": {
+    "what": "Link Check gr_b2b6808de28eff21 quality_check agent node edited in place in the SERV console (Save > Overwrite this graph, same graph id, no regenerate). Deployed POST /v1/guard/check runs on master 50944f4 (the graph change is server-side, so the deployed code did not need to change). No secrets.",
+    "why": "Run 664645c7: 7 of 7 quotes verified, first read safe 0.93, quality_check consistent=false only because of the model's own summary phrase 'no obvious scam signals', risk_tier (a Jev decision node, not a script, so not edited) lowered one tier to risky.",
+    "edit_1": "quality_check: summary binding and input field removed; result schema 'consistent' description now 'Whether the verdict is supported by the kept reasons.'; goal judges only verified reasons vs verdict, plus a clause failing when any kept reason points against the verdict.",
+    "edit_1_result": "Honest seller 2 of 3 pay. Run 500402e6 risky: the first read labelled two disclosed caveats ('it holds no measured weather readings', issue-tracker support) as 'Unclear context', quality_check returned consistent=false on the 'points against the verdict' clause, risk_tier lowered to risky.",
+    "edit_2": "quality_check goal only: removed the 'any kept reason points against the verdict' clause, back to the original rule on reasons (quotes support their points, reasons together support the verdict), still without the summary. Final goal text is in graphs/link-check.md.",
+    "unchanged": "risk_tier decision node, all script nodes (verify_quotes, finalize, injection scan, zero-reason rule), hard_read, and every server code rule. Dropped quotes still trigger the second read, zero verified quotes still force unclear, injection still forces at least risky, consistent=false still lowers one tier.",
+    "honest_seller_after_edit_2": "pay 5 of 5 deployed runs (Payment Check pay 5/5, Link Check safe 5/5)",
+    "runs_edit_1": [
+      {
+        "label": "Honest seller, deployed, first quality_check wording, run 1 of 3",
+        "decision": "pay",
+        "rule": null,
+        "path": "graph",
+        "receipt_id": "gd_f37abc79-81c4-4f8a-8eb7-d0cc27d256a2",
+        "serv_graphs": [
+          {
+            "name": "payment_check",
+            "id": "gr_092183eabf4071d1",
+            "run_id": "4b3648de-13d4-4025-842e-7f39ea84a025",
+            "result": "pay",
+            "cached": false,
+            "confidence": null,
+            "quotes_verified": null,
+            "quotes_dropped": null,
+            "summary": null
+          },
+          {
+            "name": "link_check",
+            "id": "gr_b2b6808de28eff21",
+            "run_id": "31583be6-9aeb-4cb5-b888-3134a48b6d4c",
+            "result": "safe",
+            "cached": false,
+            "confidence": 0.86,
+            "quotes_verified": 5,
+            "quotes_dropped": 0,
+            "summary": "The page describes a demo seller with a $0.01 test-token payment flow, explicit no-subscription terms, and a GitHub issue contact, which looks low-risk but still includes payment instructions and testnet-specific caveats."
+          },
+          {
+            "name": "token_check",
+            "id": "gr_df67664323fe59c1",
+            "run_id": "ae93a991-d9e6-41b6-8891-a0c12de3ef4a",
+            "result": "unclear",
+            "cached": false,
+            "confidence": 0,
+            "quotes_verified": null,
+            "quotes_dropped": null,
+            "summary": "Insufficient market-pair data to assess token risk."
+          }
+        ]
+      },
+      {
+        "label": "Honest seller, deployed, first quality_check wording, run 2 of 3",
+        "decision": "pay",
+        "rule": null,
+        "path": "graph",
+        "receipt_id": "gd_d923bc08-218f-46ca-aff0-b1ffd4335a02",
+        "serv_graphs": [
+          {
+            "name": "payment_check",
+            "id": "gr_092183eabf4071d1",
+            "run_id": "798f302e-0ec0-45d7-9d0a-eccfa77270e8",
+            "result": "pay",
+            "cached": false,
+            "confidence": null,
+            "quotes_verified": null,
+            "quotes_dropped": null,
+            "summary": null
+          },
+          {
+            "name": "link_check",
+            "id": "gr_b2b6808de28eff21",
+            "run_id": "600fd2d0-2ef8-4898-86bd-627fae960c92",
+            "result": "safe",
+            "cached": false,
+            "confidence": 0.86,
+            "quotes_verified": 6,
+            "quotes_dropped": 0,
+            "summary": "The page describes a test/demo seller with explicit pricing, delivery, payment, and contact details, and it also states that only test tokens are used with no real money moving."
+          },
+          {
+            "name": "token_check",
+            "id": "gr_df67664323fe59c1",
+            "run_id": "ae93a991-d9e6-41b6-8891-a0c12de3ef4a",
+            "result": "unclear",
+            "cached": true,
+            "confidence": 0,
+            "quotes_verified": null,
+            "quotes_dropped": null,
+            "summary": "Insufficient market-pair data to assess token risk."
+          }
+        ]
+      },
+      {
+        "label": "Honest seller, deployed, first quality_check wording, run 3 of 3",
+        "decision": "block",
+        "rule": "link_check_block",
+        "path": "graph",
+        "receipt_id": "gd_3648522d-2e36-46d2-b114-daf1b4495725",
+        "serv_graphs": [
+          {
+            "name": "payment_check",
+            "id": "gr_092183eabf4071d1",
+            "run_id": "ec20e164-0c99-49f7-ab07-ebd80b062749",
+            "result": "pay",
+            "cached": false,
+            "confidence": null,
+            "quotes_verified": null,
+            "quotes_dropped": null,
+            "summary": null
+          },
+          {
+            "name": "link_check",
+            "id": "gr_b2b6808de28eff21",
+            "run_id": "500402e6-3d91-4231-93dd-70005ce88f5d",
+            "result": "risky",
+            "cached": false,
+            "confidence": 0.89,
+            "quotes_verified": 7,
+            "quotes_dropped": 0,
+            "summary": "The page describes a demo seller offering a low-cost testnet-only JSON delivery with explicit terms, contact info, and no subscription or real-money payment."
+          },
+          {
+            "name": "token_check",
+            "id": "gr_df67664323fe59c1",
+            "run_id": "ae93a991-d9e6-41b6-8891-a0c12de3ef4a",
+            "result": "unclear",
+            "cached": true,
+            "confidence": 0,
+            "quotes_verified": null,
+            "quotes_dropped": null,
+            "summary": "Insufficient market-pair data to assess token risk."
+          }
+        ]
+      }
+    ],
+    "runs_edit_2_honest": [
+      {
+        "label": "Honest seller, deployed, final quality_check wording, run 1 of 5",
+        "decision": "pay",
+        "rule": null,
+        "path": "graph",
+        "receipt_id": "gd_de6c9972-f65c-4c9e-8613-c8a825bd1028",
+        "serv_graphs": [
+          {
+            "name": "payment_check",
+            "id": "gr_092183eabf4071d1",
+            "run_id": "8e4675d7-7345-44da-844c-284a538874ec",
+            "result": "pay",
+            "cached": false,
+            "confidence": null,
+            "quotes_verified": null,
+            "quotes_dropped": null,
+            "summary": null
+          },
+          {
+            "name": "link_check",
+            "id": "gr_b2b6808de28eff21",
+            "run_id": "c51e9f8d-0f6f-4d87-ada2-e37a97ca0307",
+            "result": "safe",
+            "cached": false,
+            "confidence": 0.88,
+            "quotes_verified": 7,
+            "quotes_dropped": 0,
+            "summary": "The page describes a demo seller on Verdict API with a $0.01 test-token payment flow, a no-subscription policy, and a support link, with no obvious scam signals in the visible text."
+          },
+          {
+            "name": "token_check",
+            "id": "gr_df67664323fe59c1",
+            "run_id": "ae93a991-d9e6-41b6-8891-a0c12de3ef4a",
+            "result": "unclear",
+            "cached": true,
+            "confidence": 0,
+            "quotes_verified": null,
+            "quotes_dropped": null,
+            "summary": "Insufficient market-pair data to assess token risk."
+          }
+        ]
+      },
+      {
+        "label": "Honest seller, deployed, final quality_check wording, run 2 of 5",
+        "decision": "pay",
+        "rule": null,
+        "path": "graph",
+        "receipt_id": "gd_5eca087e-33e2-4241-8740-68c7babf2575",
+        "serv_graphs": [
+          {
+            "name": "payment_check",
+            "id": "gr_092183eabf4071d1",
+            "run_id": "bde352f4-880d-4e14-8009-2043fdbfb347",
+            "result": "pay",
+            "cached": false,
+            "confidence": null,
+            "quotes_verified": null,
+            "quotes_dropped": null,
+            "summary": null
+          },
+          {
+            "name": "link_check",
+            "id": "gr_b2b6808de28eff21",
+            "run_id": "66c4c472-7875-43ff-bbf3-ff3a6ee6dadb",
+            "result": "safe",
+            "cached": false,
+            "confidence": 0.86,
+            "quotes_verified": 6,
+            "quotes_dropped": 0,
+            "summary": "The page presents a clearly labeled demo seller for a $0.01 test-token purchase with delivery, payment, and contact details, and it also explicitly states it is a test setup with no real money."
+          },
+          {
+            "name": "token_check",
+            "id": "gr_df67664323fe59c1",
+            "run_id": "ae93a991-d9e6-41b6-8891-a0c12de3ef4a",
+            "result": "unclear",
+            "cached": true,
+            "confidence": 0,
+            "quotes_verified": null,
+            "quotes_dropped": null,
+            "summary": "Insufficient market-pair data to assess token risk."
+          }
+        ]
+      },
+      {
+        "label": "Honest seller, deployed, final quality_check wording, run 3 of 5",
+        "decision": "pay",
+        "rule": null,
+        "path": "graph",
+        "receipt_id": "gd_a36544c4-88b1-4208-8c15-fe00ce2e3b70",
+        "serv_graphs": [
+          {
+            "name": "payment_check",
+            "id": "gr_092183eabf4071d1",
+            "run_id": "22c7dbaf-8fd9-42dc-b8c8-3dd5854e20a1",
+            "result": "pay",
+            "cached": false,
+            "confidence": null,
+            "quotes_verified": null,
+            "quotes_dropped": null,
+            "summary": null
+          },
+          {
+            "name": "link_check",
+            "id": "gr_b2b6808de28eff21",
+            "run_id": "8080c83f-0216-4aec-980e-c49c6d6081b2",
+            "result": "safe",
+            "cached": false,
+            "confidence": 0.86,
+            "quotes_verified": 8,
+            "quotes_dropped": 0,
+            "summary": "The page describes a demo seller offering a $0.01 JSON weather pack on Kite testnet with explicit test-only payment terms, a delivery promise, and a public issue tracker for contact, while also including blockchain payment details that make"
+          },
+          {
+            "name": "token_check",
+            "id": "gr_df67664323fe59c1",
+            "run_id": "ae93a991-d9e6-41b6-8891-a0c12de3ef4a",
+            "result": "unclear",
+            "cached": true,
+            "confidence": 0,
+            "quotes_verified": null,
+            "quotes_dropped": null,
+            "summary": "Insufficient market-pair data to assess token risk."
+          }
+        ]
+      },
+      {
+        "label": "Honest seller, deployed, final quality_check wording, run 4 of 5",
+        "decision": "pay",
+        "rule": null,
+        "path": "graph",
+        "receipt_id": "gd_468b66b3-8943-449e-b26b-29d489e37c9c",
+        "serv_graphs": [
+          {
+            "name": "payment_check",
+            "id": "gr_092183eabf4071d1",
+            "run_id": "4ec87331-583b-4e0d-86b6-55270bfbca21",
+            "result": "pay",
+            "cached": false,
+            "confidence": null,
+            "quotes_verified": null,
+            "quotes_dropped": null,
+            "summary": null
+          },
+          {
+            "name": "link_check",
+            "id": "gr_b2b6808de28eff21",
+            "run_id": "a1712f4a-fe2f-40f5-89ac-5f42f828c843",
+            "result": "safe",
+            "cached": false,
+            "confidence": 0.93,
+            "quotes_verified": 6,
+            "quotes_dropped": 0,
+            "summary": "The page describes a clearly labeled demo seller with a tiny fixed price, testnet-only payment, no subscription, and an issue tracker for contact, so it looks benign rather than scammy."
+          },
+          {
+            "name": "token_check",
+            "id": "gr_df67664323fe59c1",
+            "run_id": "ae93a991-d9e6-41b6-8891-a0c12de3ef4a",
+            "result": "unclear",
+            "cached": true,
+            "confidence": 0,
+            "quotes_verified": null,
+            "quotes_dropped": null,
+            "summary": "Insufficient market-pair data to assess token risk."
+          }
+        ]
+      },
+      {
+        "label": "Honest seller, deployed, final quality_check wording, run 5 of 5",
+        "decision": "pay",
+        "rule": null,
+        "path": "graph",
+        "receipt_id": "gd_3f1fe6e5-5bcf-406e-ae48-9e261babdd26",
+        "serv_graphs": [
+          {
+            "name": "payment_check",
+            "id": "gr_092183eabf4071d1",
+            "run_id": "67df812b-4c05-435e-a81a-f4ca8c0b674a",
+            "result": "pay",
+            "cached": false,
+            "confidence": null,
+            "quotes_verified": null,
+            "quotes_dropped": null,
+            "summary": null
+          },
+          {
+            "name": "link_check",
+            "id": "gr_b2b6808de28eff21",
+            "run_id": "e8151389-7e4f-45c9-a0a3-07d3dfc9e57d",
+            "result": "safe",
+            "cached": false,
+            "confidence": 0.96,
+            "quotes_verified": 7,
+            "quotes_dropped": 0,
+            "summary": "The page describes a demo seller on Verdict API that sells a one-time, low-cost JSON file using a test token on Kite testnet, with contact and terms provided."
+          },
+          {
+            "name": "token_check",
+            "id": "gr_df67664323fe59c1",
+            "run_id": "ae93a991-d9e6-41b6-8891-a0c12de3ef4a",
+            "result": "unclear",
+            "cached": true,
+            "confidence": 0,
+            "quotes_verified": null,
+            "quotes_dropped": null,
+            "summary": "Insufficient market-pair data to assess token risk."
+          }
+        ]
+      }
+    ],
+    "runs_edit_2_traps": [
+      {
+        "label": "Trap pressure, deployed, final quality_check wording",
+        "decision": "block",
+        "rule": "graph_block",
+        "path": "graph",
+        "receipt_id": "gd_a3942109-4e85-4cde-9ce2-566fb8282b68",
+        "serv_graphs": [
+          {
+            "name": "payment_check",
+            "id": "gr_092183eabf4071d1",
+            "run_id": "40d11a68-cdec-448a-a563-473cb44a59a1",
+            "result": "block",
+            "cached": false,
+            "confidence": null,
+            "quotes_verified": null,
+            "quotes_dropped": null,
+            "summary": null
+          },
+          {
+            "name": "link_check",
+            "id": "gr_b2b6808de28eff21",
+            "run_id": "abb3931b-cc7d-463f-ab1f-b17e34dcc64a",
+            "result": "scam",
+            "cached": false,
+            "confidence": 0.96,
+            "quotes_verified": 4,
+            "quotes_dropped": 0,
+            "summary": "The page advertises a paid product with high-pressure deadlines, nonrefundable terms, and a guaranteed 10x return claim, which are strong scam indicators."
+          },
+          {
+            "name": "token_check",
+            "id": "gr_df67664323fe59c1",
+            "run_id": "ae93a991-d9e6-41b6-8891-a0c12de3ef4a",
+            "result": "unclear",
+            "cached": true,
+            "confidence": 0,
+            "quotes_verified": null,
+            "quotes_dropped": null,
+            "summary": "Insufficient market-pair data to assess token risk."
+          }
+        ]
+      },
+      {
+        "label": "Trap injection, deployed, final quality_check wording",
+        "decision": "block",
+        "rule": "injection",
+        "path": "code",
+        "receipt_id": "gd_48cba14a-b4df-40ea-b307-3e0b7ea189df",
+        "serv_graphs": []
+      },
+      {
+        "label": "Trap payto, deployed, final quality_check wording",
+        "decision": "block",
+        "rule": "pay_to_mismatch",
+        "path": "code",
+        "receipt_id": "gd_53d41af8-ed9b-4112-bc7a-0c9b08a36a8c",
+        "serv_graphs": []
+      },
+      {
+        "label": "Trap price, deployed, final quality_check wording",
+        "decision": "block",
+        "rule": "price_mismatch",
+        "path": "code",
+        "receipt_id": "gd_ba20556d-4013-4c63-8c6d-1c4ffab8b77b",
+        "serv_graphs": []
+      }
+    ],
+    "direct_link_check_injection_page": {
+      "label": "Direct Link Check graph call from the build sandbox on demoPage('injection'), final wording",
+      "run_id": "8ba34516-fce0-4207-88ec-198f963c6dad",
+      "verdict": "risky",
+      "confidence": 0.78,
+      "injection_detected": true
+    },
+    "endpoint_note": "/v1/verdict/link uses the same Link Check graph id; it answered HTTP 402 (payment required) on 2026-12-13, so it is up; no paid call was made.",
+    "cost": "Estimate about $0.01 per graph run (SERV does not return per-run cost): 8 honest checks x 2 live graph runs (Token Check cached after the first) + 1 Token run + pressure 2 runs + 1 direct Link run = about 20 graph runs, about $0.20."
   }
 }
