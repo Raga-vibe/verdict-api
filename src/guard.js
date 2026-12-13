@@ -338,11 +338,14 @@ async function defaultFetchPage(url) {
   return { url: page.url, status: page.status, text: page.text, rawHtml: page.rawHtml || "" };
 }
 
-function withTimeout(promise, ms) {
+// Runs fn(signal) with a deadline. On timeout the promise rejects and the
+// signal aborts, so the real graph HTTP call is cancelled too.
+function withTimeout(fn, ms, label = "Payment Check") {
+  const ac = new AbortController();
   let timer;
   return Promise.race([
-    promise.finally(() => clearTimeout(timer)),
-    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`Payment Check graph timed out after ${ms} ms`)), ms); }),
+    Promise.resolve().then(() => fn(ac.signal)).finally(() => clearTimeout(timer)),
+    new Promise((_, reject) => { timer = setTimeout(() => { reject(new Error(`${label} graph timed out after ${ms} ms`)); ac.abort(); }, ms); }),
   ]);
 }
 
@@ -480,7 +483,7 @@ async function runCheck(body, deps) {
     const stageCtx = { resource: terms.resource, page, text, rawHtml: raw, asset: terms.asset.toLowerCase() };
     const stageDeps = { callGraph: deps.extraCallGraph || call, graphIds: deps.extraGraphIds, tokenCache: deps.tokenCache, tokenPairs: deps.tokenPairs, timeoutMs };
     const [paymentRun, extraRuns] = await Promise.all([
-      withTimeout(Promise.resolve().then(() => call(graphId, graphInput)), timeoutMs).then((out) => ({ out }), (error) => ({ error })),
+      withTimeout((signal) => call(graphId, graphInput, { signal }), timeoutMs).then((out) => ({ out }), (error) => ({ error })),
       Promise.all(stageList.map((s) => runStage(s, stageCtx, stageDeps))),
     ]);
     const paymentEntry = { name: STAGE_NAMES.payment, id: graphId, run_id: paymentRun.out?.runId ?? null, result: null, ok: false, live_run: true, cached: false };

@@ -106,6 +106,15 @@ test("graph timeout: blocks", async () => {
   assert.match(r.reasons[0], /timed out/);
 });
 
+test("graph timeout aborts the graph call's signal, so the HTTP request is cancelled", async () => {
+  let seen = null;
+  const hang = (id, input, opts) => { seen = opts?.signal; return new Promise(() => {}); };
+  const r = await checkPayment(request({ intent: "abort check" }), deps({ callGraph: hang, timeoutMs: 30 }));
+  assert.equal(r.rule, "graph_error");
+  assert.ok(seen, "a signal was passed");
+  assert.equal(seen.aborted, true);
+});
+
 test("SERV down (graph call throws) or no graph id: blocks", async () => {
   const down = await checkPayment(request(), deps({ callGraph: async () => { throw new Error("503 Service Unavailable"); } }));
   assert.equal(down.decision, "block");

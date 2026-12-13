@@ -104,11 +104,14 @@ export async function buildTokenInput(asset, lookup = tokenPairs) {
   return { input: { address: asset, chain: null, pairs }, error: r?.error || null };
 }
 
-function withTimeout(promise, ms, label) {
+// Runs fn(signal) with a deadline; on timeout the signal aborts the real
+// graph HTTP call as well.
+function withTimeout(fn, ms, label) {
+  const ac = new AbortController();
   let timer;
   return Promise.race([
-    promise.finally(() => clearTimeout(timer)),
-    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${label} graph timed out after ${ms} ms`)), ms); }),
+    Promise.resolve().then(() => fn(ac.signal)).finally(() => clearTimeout(timer)),
+    new Promise((_, reject) => { timer = setTimeout(() => { reject(new Error(`${label} graph timed out after ${ms} ms`)); ac.abort(); }, ms); }),
   ]);
 }
 
@@ -143,7 +146,7 @@ export async function runStage(stage, ctx, deps = {}) {
   try {
     if (stage === "link") {
       const input = buildLinkInput(ctx);
-      const out = await withTimeout(Promise.resolve().then(() => call(id, input)), timeoutMs, "Link Check");
+      const out = await withTimeout((signal) => call(id, input, { signal }), timeoutMs, "Link Check");
       const r = parseVerdictOutput(out?.text ?? out?.output ?? "");
       const entry = { ...base, run_id: out?.runId ?? null, live_run: true };
       if (!r) return { ...entry, result: "unusable", reason: "the Link Check graph did not return a usable verdict" };
@@ -159,7 +162,7 @@ export async function runStage(stage, ctx, deps = {}) {
       if (hit) return { ...hit.entry, cached: true, live_run: false, cached_at: new Date(hit.at).toISOString() };
       const { input, error } = await buildTokenInput(ctx.asset, deps.tokenPairs || tokenPairs);
       if (error) return { ...base, result: "lookup_failed", reason: `the token market lookup failed (${String(error).slice(0, 200)}), so the Token Check graph was not run` };
-      const out = await withTimeout(Promise.resolve().then(() => call(id, input)), timeoutMs, "Token Check");
+      const out = await withTimeout((signal) => call(id, input, { signal }), timeoutMs, "Token Check");
       const r = parseVerdictOutput(out?.text ?? out?.output ?? "");
       const entry = { ...base, run_id: out?.runId ?? null, live_run: true };
       if (!r) return { ...entry, result: "unusable", reason: "the Token Check graph did not return a usable verdict" };
