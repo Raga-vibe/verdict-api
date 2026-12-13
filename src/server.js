@@ -15,6 +15,7 @@ import { runVerdict } from "./verdict.js";
 import { graphIdFor, runGraphVerdict } from "./graphs.js";
 import { logReceipt, readReceipts, updateReceipt } from "./receipts.js";
 import { landingPage, dashboardPage } from "./pages.js";
+import { guardPage } from "./guard-page.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -437,6 +438,15 @@ app.get("/dashboard", (req, res) => {
   res.type("html").send(dashboardPage());
 });
 
+// Judge-facing Guard page (src/guard-page.js): four scenario cards that
+// run the demo terms through /v1/guard/check live, or replay the recorded
+// runs. Static HTML; the data comes from fetch calls on the page.
+let guardHtml = null;
+app.get("/guard", (req, res) => {
+  res.set("Cache-Control", "public, max-age=60");
+  res.type("html").send(guardHtml ||= guardPage());
+});
+
 // Earnings for the dashboard. ?limit= (default 10, max 50) and ?offset=
 // page through recent verdicts, newest first.
 app.get("/stats", (req, res) => {
@@ -505,7 +515,7 @@ app.get("/stats", (req, res) => {
 });
 
 // Wrong method on a read-only path is a 405 with Allow, not a 404.
-for (const p of ["/", "/health", "/openapi.json", "/stats", "/dashboard"]) {
+for (const p of ["/", "/health", "/openapi.json", "/stats", "/dashboard", "/guard"]) {
   app.all(p, (req, res) => {
     res.set("Allow", "GET, HEAD");
     return apiError(res, 405, "METHOD_NOT_ALLOWED", `Use GET ${p}.`);
@@ -513,7 +523,7 @@ for (const p of ["/", "/health", "/openapi.json", "/stats", "/dashboard"]) {
 }
 
 // Anything else is a JSON 404, never Express's HTML error page: this is
-// a JSON API first, and the only browser pages are / and /dashboard.
+// a JSON API first, and the only browser pages are /, /guard and /dashboard.
 app.use((req, res) => apiError(res, 404, "NOT_FOUND", "Not found", { path: req.path }));
 
 // JSON errors for body-parse failures and anything the payment middleware

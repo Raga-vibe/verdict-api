@@ -171,7 +171,7 @@ function topNav(active) {
   const homeLinks = active === "home" ? `<a href="#try">Try it</a><a href="#pricing">Pricing</a>` : "";
   return `<header class="top"><div class="wrap">
 <a class="logo" href="/">Verdict<span> API</span></a>
-<nav>${homeLinks}<a href="/dashboard"${active === "dashboard" ? ' style="color:#fff"' : ""}>Dashboard</a><a href="https://github.com/Raga-vibe/verdict-api" target="_blank" rel="noreferrer">GitHub</a><a href="https://www.openserv.ai/hackathon-2" target="_blank" rel="noreferrer">Hackathon</a></nav>
+<nav>${homeLinks}<a href="/guard">Guard</a><a href="/dashboard"${active === "dashboard" ? ' style="color:#fff"' : ""}>Dashboard</a><a href="https://github.com/Raga-vibe/verdict-api" target="_blank" rel="noreferrer">GitHub</a><a href="https://www.openserv.ai/hackathon-2" target="_blank" rel="noreferrer">Hackathon</a></nav>
 </div></header>`;
 }
 
@@ -189,7 +189,7 @@ export function landingPage({ prices, paymentsMode, network, asset, payTo }) {
 <div class="eyebrow">OpenServ SERV Hackathon 02, Kite track</div>
 <h1>A paid second opinion<br>for AI agents.</h1>
 <p class="lede">Verdict is a pay-per-call API that lets AI agents check whether a link, claim, or token is a scam before they act on it. Reasoning by SERV, payments by x402 on Kite testnet.</p>
-<div class="btns"><a class="btn primary" href="#try">Try it</a><a class="btn" href="/dashboard">Dashboard</a></div>
+<div class="btns"><a class="btn primary" href="#try">Try it</a><a class="btn" href="/guard">Run the Guard</a><a class="btn" href="/dashboard">Dashboard</a></div>
 <div class="status">
 <span class="pill"><span class="dot"></span><b>Live</b> &middot; payments ${esc(paymentsMode)}</span>
 <span class="pill">Network ${esc(network)}</span>

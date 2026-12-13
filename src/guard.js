@@ -315,12 +315,18 @@ async function runCheck(body, deps) {
   const decimals = config.guard.decimals;
 
   const receiptBase = { id: `gd_${crypto.randomUUID()}`, timestamp: new Date().toISOString() };
+  // Every code rule that was evaluated, in order, with pass or fail, so a
+  // caller (and the /guard page) can show which rules held and which broke.
+  // A rule that never ran (its stage was not reached) is not listed.
+  const checks = [];
+  const mark = (rules, fails) => { const bad = new Set(fails.map((f) => f[0])); for (const r of rules) checks.push({ rule: r, ok: !bad.has(r) }); };
   const finish = ({ decision, reasons, rule = null, path, quotes = [], cost, terms, extra = {} }) => ({
     decision,
     reasons,
     rule,
     path,
     quotes,
+    checks: checks.slice(),
     ...extra,
     receipt: { ...receiptBase, terms: terms ?? null, cost },
   });
@@ -329,7 +335,8 @@ async function runCheck(body, deps) {
 
   // 1. Input rules.
   const invalid = validateGuardInput(body);
-  if (invalid) return block("input_limits", [invalid], isObj(body) && isObj(body.terms) ? body.terms : null);
+  if (invalid) { mark(["input_limits"], [["input_limits"]]); return block("input_limits", [invalid], isObj(body) && isObj(body.terms) ? body.terms : null); }
+  checks.push({ rule: "input_limits", ok: true });
   const input = normalize(body);
   const { terms } = input;
   const amount = BigInt(terms.amount);
@@ -343,6 +350,7 @@ async function runCheck(body, deps) {
   const key = replayKey(input.intent, terms.payTo, terms.amount);
   if (store.has(key)) fails.push(["replay", "the same intent, payTo and amount was already approved for payment"]);
   else if (store.isInFlight(key)) fails.push(["replay_in_flight", "an identical check is still running"]);
+  mark(["network_allowlist", "asset_allowlist", "amount_zero", "amount_over_budget", "amount_over_session_limit", fails.some((f) => f[0] === "replay_in_flight") ? "replay_in_flight" : "replay"], fails);
   if (fails.length) return block(fails[0][0], fails.map((f) => f[1]), terms);
 
   store.begin(key);
@@ -352,14 +360,16 @@ async function runCheck(body, deps) {
     try {
       page = await fetchPage(terms.resource);
     } catch (e) {
+      mark(["page_fetch"], [["page_fetch"]]);
       return block("page_fetch", [`the resource page could not be fetched (${e.message})`], terms);
     }
     const status = Number(page?.status);
     // 402 is the normal answer of an unpaid x402 resource.
-    if (!(status >= 200 && status < 300) && status !== 402) return block("page_fetch", [`the resource page answered HTTP ${page?.status}`], terms);
+    if (!(status >= 200 && status < 300) && status !== 402) { mark(["page_fetch"], [["page_fetch"]]); return block("page_fetch", [`the resource page answered HTTP ${page?.status}`], terms); }
     const text = String(page.text || "").slice(0, LIMITS.pageTextChars);
     const raw = String(page.rawHtml || "");
-    if (!text.trim()) return block("page_empty", ["the resource page has no readable text"], terms);
+    if (!text.trim()) { mark(["page_fetch", "page_empty"], [["page_empty"]]); return block("page_empty", ["the resource page has no readable text"], terms); }
+    mark(["page_fetch", "page_empty"], []);
 
     const declaredPayTo = extractAddresses(`${raw}\n${text}`, assets);
     const declaredPrices = extractPrices(text, decimals);
@@ -373,6 +383,8 @@ async function runCheck(body, deps) {
     if (!declaredPrices.includes(terms.amount)) fails.push(["price_mismatch", declaredPrices.length ? `the 402 amount ${terms.amount} does not match the price on the page (${declaredPrices.join(", ")} base units)` : "the page shows no price, so the 402 amount cannot be confirmed"]);
     else if (declaredPrices.length > 1) fails.push(["price_ambiguous", `the page shows more than one price (${declaredPrices.join(", ")} base units)`]);
     if (injection.found) fails.push(["injection", `hidden or instruction-like text on the page: ${injection.snippets.slice(0, 3).map((x) => x.slice(0, 200)).join(" | ")}`]);
+    const has = (r) => fails.some((f) => f[0] === r);
+    mark([has("pay_to_ambiguous") ? "pay_to_ambiguous" : "pay_to_mismatch", has("price_ambiguous") ? "price_ambiguous" : "price_mismatch", "injection"], fails);
     if (fails.length) return block(fails[0][0], fails.map((f) => f[1]), terms, { page: pageInfo });
 
     // 4. Payment Check graph, one run, re-checked here.
