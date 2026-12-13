@@ -89,6 +89,18 @@ test("clientIp trusts X-Forwarded-For only behind a proxy", () => {
   assert.equal(clientIp(req, true), "5.6.7.8");
 });
 
+test("clientIp on Render keys on CF-Connecting-IP, not the changing Cloudflare edge in X-Forwarded-For", () => {
+  const edge1 = { headers: { "x-forwarded-for": "52.26.208.45, 172.70.1.1", "cf-connecting-ip": "52.26.208.45" }, socket: { remoteAddress: "10.0.0.1" } };
+  const edge2 = { headers: { "x-forwarded-for": "52.26.208.45, 162.158.9.9", "cf-connecting-ip": "52.26.208.45" }, socket: { remoteAddress: "10.0.0.2" } };
+  assert.equal(clientIp(edge1, true, true), "52.26.208.45");
+  assert.equal(clientIp(edge1, true, true), clientIp(edge2, true, true));
+  // True-Client-IP is the second choice; junk values fall back to X-Forwarded-For.
+  assert.equal(clientIp({ headers: { "true-client-ip": "8.8.8.8" }, socket: {} }, true, true), "8.8.8.8");
+  assert.equal(clientIp({ headers: { "cf-connecting-ip": "not-an-ip", "x-forwarded-for": "1.2.3.4, 5.6.7.8" }, socket: {} }, true, true), "5.6.7.8");
+  // Off Render the Cloudflare headers are client-written and ignored.
+  assert.equal(clientIp({ headers: { "cf-connecting-ip": "8.8.8.8" }, socket: { remoteAddress: "9.9.9.9" } }, false, false), "9.9.9.9");
+});
+
 test("rate limit: a fresh fake X-Forwarded-For per call does not reset the bucket", async () => {
   let limited = null;
   for (let i = 0; i < 35 && !limited; i++) {

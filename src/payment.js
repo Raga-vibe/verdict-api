@@ -1,5 +1,6 @@
 // x402 v2 seller flow: exact EVM payment on Kite, verified and settled by Pieverse.
 import { AsyncLocalStorage } from "node:async_hooks";
+import net from "node:net";
 import { HTTPFacilitatorClient } from "@x402/core/server";
 import { paymentMiddleware, x402ResourceServer } from "@x402/express";
 import { ExactEvmScheme } from "@x402/evm/exact/server";
@@ -30,17 +31,31 @@ if (config.payments.mode === "off" && (process.env.NODE_ENV === "production" || 
 // demo 3, all from one IP.
 //
 // X-Forwarded-For is trusted only behind a proxy that appends to it:
-// on Render (RENDER is set automatically) or with TRUST_PROXY=1. There
-// the last entry is the client the proxy saw; the first is
-// client-controlled. Without a proxy the whole header is client-written,
-// and keying on it let a caller send a new fake IP per request and skip
-// the limit entirely, so the socket address is used instead.
+// on Render (RENDER is set automatically) or with TRUST_PROXY=1. Without
+// a proxy the whole header is client-written, and keying on it let a
+// caller send a new fake IP per request and skip the limit entirely, so
+// the socket address is used instead.
+//
+// On Render the request passes Cloudflare and then Render's load
+// balancer. X-Forwarded-For there reads "client, cloudflare-edge", so its
+// last entry is a Cloudflare edge address that changes from request to
+// request: keying on it gave every call a fresh bucket and the limit
+// never fired (measured live 2026-12-13: 40+ calls a minute, no 429).
+// Cloudflare sets CF-Connecting-IP to the address it saw and overwrites
+// any value the client sent, so on Render that header is the key, then
+// True-Client-IP; the X-Forwarded-For rule stays as the fallback.
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX = 30;
 const RATE_LIMIT_MAX_KEYS = 10_000;
-const TRUST_PROXY = process.env.TRUST_PROXY === "1" || Boolean(process.env.RENDER);
+const ON_RENDER = Boolean(process.env.RENDER);
+const TRUST_PROXY = process.env.TRUST_PROXY === "1" || ON_RENDER;
 const rateLimitBuckets = new Map();
-export function clientIp(req, trustProxy = TRUST_PROXY) {
+const singleIp = (v) => (typeof v === "string" && net.isIP(v.trim()) ? v.trim() : null);
+export function clientIp(req, trustProxy = TRUST_PROXY, onRender = ON_RENDER) {
+  if (onRender) {
+    const edge = singleIp(req.headers["cf-connecting-ip"]) || singleIp(req.headers["true-client-ip"]);
+    if (edge) return edge;
+  }
   const forwarded = req.headers["x-forwarded-for"];
   if (trustProxy && typeof forwarded === "string" && forwarded.trim()) {
     const parts = forwarded.split(",").map((p) => p.trim()).filter(Boolean);
