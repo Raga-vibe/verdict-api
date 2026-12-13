@@ -94,28 +94,6 @@
     "replaySeen": {
       "type": "boolean",
       "description": "Replay detected"
-    },
-    "deployment": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "Trusted deployment configuration supplied by the invoking guard, never by page content or the payment requester",
-      "properties": {
-        "maxPayloadBytes": {
-          "type": "integer",
-          "description": "Positive maximum UTF-8 byte length of JSON.stringify of the seven payment submission fields, excluding deployment"
-        },
-        "assetAllowlist": {
-          "type": "array",
-          "description": "Authoritative Kite testnet asset identifiers configured for this deployment",
-          "items": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "maxPayloadBytes",
-        "assetAllowlist"
-      ]
     }
   },
   "required": [
@@ -125,7 +103,6 @@
     "terms",
     "page",
     "injectionScan",
-    "replaySeen",
-    "deployment"
+    "replaySeen"
   ]
 }

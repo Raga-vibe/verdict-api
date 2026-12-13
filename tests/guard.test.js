@@ -267,7 +267,37 @@ test("graph input matches the Payment Check graph's input schema", async () => {
   assert.equal(sent.budget, 0.05);
   assert.equal(sent.sessionLimit, 0.08, "session limit minus already spent");
   assert.equal(sent.page.declaredPayTo, SELLER);
-  assert.ok(Buffer.byteLength(JSON.stringify({ ...sent, deployment: undefined })) <= sent.deployment.maxPayloadBytes);
+  assert.equal(sent.replaySeen, false);
+  assert.deepEqual(Object.keys(sent).sort(), ["budget", "injectionScan", "intent", "page", "replaySeen", "sessionLimit", "terms"]);
+  assert.ok(!("spentInSession" in sent) && !("deployment" in sent));
+});
+
+// The builder prunes against the saved schema before sending. This fails
+// when the builder makes a key the schema does not allow, or the schema
+// requires a key the builder never makes, so a schema change shows here
+// and not as a live 400.
+test("graph input builder drops nothing and misses nothing against the saved schema", async () => {
+  const { buildPaymentGraphInput, pruneToSchema, PAYMENT_GRAPH_INPUT_SCHEMA } = await import("../src/guard.js");
+  const built = buildPaymentGraphInput({
+    input: { intent: "Buy one report", budget: "50000000000000000", sessionLimit: "100000000000000000", spentInSession: "0" },
+    terms: { payTo: SELLER, amount: "30000000000000000", asset: "0xABC", network: "eip155:2368", resource: "https://x.test/r" },
+    text: "page", declaredPayTo: SELLER, declaredPrice: "30000000000000000", injection: { found: false, snippets: [] }, decimals: 18,
+  });
+  const { report } = pruneToSchema(PAYMENT_GRAPH_INPUT_SCHEMA, built);
+  assert.deepEqual(report, { dropped: [], missing: [] });
+  const extra = pruneToSchema(PAYMENT_GRAPH_INPUT_SCHEMA, { ...built, spentInSession: 0, terms: { ...built.terms, x: 1 } });
+  assert.deepEqual(extra.report.dropped.sort(), ["input.spentInSession", "input.terms.x"]);
+  assert.deepEqual(extra.value, built);
+  const { page, ...noPage } = built;
+  assert.deepEqual(pruneToSchema(PAYMENT_GRAPH_INPUT_SCHEMA, noPage).report.missing, ["input.page"]);
+});
+
+test("unitsToNumber builds the exact decimal before one Number parse", async () => {
+  const { unitsToNumber } = await import("../src/guard.js");
+  assert.equal(unitsToNumber("10000000000000000", 18), 0.01);
+  assert.equal(unitsToNumber("30000000000000000", 18), 0.03);
+  assert.equal(unitsToNumber("123456789012345678901", 18), 123.456789012345678901);
+  assert.equal(unitsToNumber("0", 18), 0);
 });
 
 // The exact shape the live Payment Check graph returned on 2026-12-13.

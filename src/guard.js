@@ -25,6 +25,7 @@
 // is expected to spend through its own Passport session only on "pay".
 // Nothing here retries a payment or a graph run.
 import crypto from "node:crypto";
+import fs from "node:fs";
 import { config } from "./config.js";
 import { fetchText } from "./evidence.js";
 import { scanInjection } from "./injection.js";
@@ -208,9 +209,15 @@ export function extractPrices(text, decimals) {
 }
 
 // Base units to a decimal Number of the token ("10000000000000000" with 18
-// decimals is 0.01). The graph's input schema takes numbers; base units
-// above 2^53 would lose precision as Numbers, decimal token amounts do not
-// at these sizes. Exact equality was already checked here with BigInt.
+// decimals is 0.01). The graph's input schema takes numbers, so this is a
+// deliberate precision choice: the exact decimal string is built with
+// BigInt and only then parsed once as a Number, which gives the nearest
+// IEEE-754 double to the true token amount (about 15 to 17 significant
+// digits). Base-unit integers above 2^53 would lose precision as Numbers,
+// so they are never sent raw. The graph sees these numbers only as a second
+// opinion: every money rule (budget, session limit, price equals the 402
+// amount, payTo) is already decided here on exact strings and BigInt
+// before the graph runs, and a code fail never reaches the graph.
 export function unitsToNumber(units, decimals) {
   const u = BigInt(units);
   const d = 10n ** BigInt(decimals);
@@ -218,18 +225,46 @@ export function unitsToNumber(units, decimals) {
   return Number(`${u / d}${frac ? `.${frac}` : ""}`);
 }
 
-// Payment Check graph run input. Must match the graph's own input schema
-// (graphs/payment-check.input-schema.json, as SERV reported it on
-// 2026-12-13 when an older shape was refused with a 400): additional
-// properties are rejected, amounts are numbers, the page carries one
-// declared payTo and one displayed price (the code rules above already
-// require exactly one of each). sessionLimit is what is left of the
-// session (limit minus already spent), so the graph's limit check sees
-// the same thing the code rule saw.
-export const GRAPH_MAX_PAYLOAD_BYTES = 100000;
-export function buildPaymentGraphInput({ input, terms, text, declaredPayTo, declaredPrice, injection, assets, decimals }) {
+// The Payment Check graph's input schema, as saved from SERV
+// (graphs/payment-check.input-schema.json). SERV refuses with a 400 any
+// input with a missing required field or an extra key, because
+// additionalProperties is false at every level.
+export const PAYMENT_GRAPH_INPUT_SCHEMA = JSON.parse(fs.readFileSync(new URL("../graphs/payment-check.input-schema.json", import.meta.url), "utf8"));
+
+// Keep only the keys the schema allows, recursively, and list what was
+// dropped and what required key is missing. buildPaymentGraphInput sends
+// the pruned object; tests assert nothing is dropped or missing, so a
+// schema change and a builder change that disagree fail in tests instead
+// of as a 400 from the live graph.
+export function pruneToSchema(schema, value, at = "input", report = { dropped: [], missing: [] }) {
+  if (schema?.type === "object" && value && typeof value === "object" && !Array.isArray(value)) {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (schema.properties?.[k]) out[k] = pruneToSchema(schema.properties[k], v, `${at}.${k}`, report).value;
+      else if (schema.additionalProperties === false) report.dropped.push(`${at}.${k}`);
+      else out[k] = v;
+    }
+    for (const k of schema.required || []) if (!(k in out)) report.missing.push(`${at}.${k}`);
+    return { value: out, report };
+  }
+  if (schema?.type === "array" && Array.isArray(value) && schema.items) {
+    return { value: value.map((x, i) => pruneToSchema(schema.items, x, `${at}[${i}]`, report).value), report };
+  }
+  return { value, report };
+}
+
+// Payment Check graph run input, exactly the saved schema: intent, budget,
+// sessionLimit, terms {payTo, amount, asset, network, resource}, page
+// {text, declaredPayTo, displayedPrice}, injectionScan {found, quotes},
+// replaySeen. Amounts are token Numbers (see unitsToNumber). The page
+// carries one declared payTo and one displayed price (the code rules above
+// already require exactly one of each). sessionLimit is what is left of
+// the session (limit minus already spent), because the schema has no
+// spent field and the graph's limit check must see what the code rule saw.
+// replaySeen is false here because a replay already blocked in code.
+export function buildPaymentGraphInput({ input, terms, text, declaredPayTo, declaredPrice, injection, decimals }) {
   const left = BigInt(input.sessionLimit) - BigInt(input.spentInSession);
-  return {
+  const raw = {
     intent: input.intent,
     budget: unitsToNumber(input.budget, decimals),
     sessionLimit: unitsToNumber(left > 0n ? left : 0n, decimals),
@@ -239,8 +274,8 @@ export function buildPaymentGraphInput({ input, terms, text, declaredPayTo, decl
     page: { text, declaredPayTo: String(declaredPayTo || "").toLowerCase() === terms.payTo.toLowerCase() ? terms.payTo : String(declaredPayTo || ""), displayedPrice: unitsToNumber(declaredPrice || "0", decimals) },
     injectionScan: { found: Boolean(injection?.found), quotes: (injection?.snippets || []).map((x) => String(x).slice(0, 300)).slice(0, 10) },
     replaySeen: false,
-    deployment: { maxPayloadBytes: GRAPH_MAX_PAYLOAD_BYTES, assetAllowlist: assets.map((a) => a.toLowerCase()) },
   };
+  return pruneToSchema(PAYMENT_GRAPH_INPUT_SCHEMA, raw).value;
 }
 
 // The real page fetch: the SSRF-guarded fetch from src/evidence.js.
@@ -344,7 +379,7 @@ async function runCheck(body, deps) {
     const graphBlock = (rule, reason, runId = null, quotes = []) => finish({ decision: "block", reasons: [reason], rule, path: "graph", quotes, terms, cost: { model_calls: runId ? 1 : 0, model_cost_usd: null, graph_id: graphId || null, graph_run_id: runId }, extra: { page: pageInfo } });
     if (!graphId) return graphBlock("graph_unavailable", "GUARD_GRAPH_ID is not set, so the Payment Check graph cannot confirm this payment");
 
-    const graphInput = buildPaymentGraphInput({ input, terms, text, declaredPayTo: declaredPayTo[0], declaredPrice: declaredPrices[0], injection, assets, decimals });
+    const graphInput = buildPaymentGraphInput({ input, terms, text, declaredPayTo: declaredPayTo[0], declaredPrice: declaredPrices[0], injection, decimals });
     let out;
     try {
       out = await withTimeout(Promise.resolve().then(() => call(graphId, graphInput)), timeoutMs);
