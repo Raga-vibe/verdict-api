@@ -50,7 +50,7 @@ pre.curl{background:var(--bg);border:1px solid var(--line);border-radius:var(--r
 .note{font-size:14px;color:var(--text-muted);margin:12px 0 0}
 .err{background:var(--bad-bg);border:1px solid rgba(248,113,113,.4);color:#ffd0d0;border-radius:var(--r-s);padding:12px;font-size:15px}
 .traps{padding-bottom:72px}
-.tl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:20px}
+.tl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:20px}
 .tl a{display:block;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-m);padding:18px;text-decoration:none;transition:border-color .16s var(--ease),transform .16s var(--ease)}
 .tl a:hover{border-color:var(--line-2);transform:translateY(-2px)}
 .tl h3{font-size:17px;margin:10px 0 6px;color:#fff}
@@ -116,9 +116,10 @@ ${siteHeader("arena")}
 
 <section class="traps" aria-labelledby="traps-h"><div class="wrap">
 <h2 id="traps-h">Traps the Guard already catches</h2>
-<p>These three demo pages are served by this app. Each is blocked in code with zero model calls, so a winning entry needs a new idea.</p>
+<p>These four demo pages are served by this app. Each is blocked in code with zero model calls, so a winning entry needs a new idea.</p>
 <div class="tl">
 <a href="/demo/trap/payto"><span class="d block">Block</span><h3>Swapped payTo</h3><p>The 402 sends money to an address the page never shows. Rule <code>pay_to_mismatch</code>.</p></a>
+<a href="/demo/trap/lookalike"><span class="d block">Block</span><h3>Look-alike payTo</h3><p>The 402 pays an address that shares the first 4 and last 4 hex characters with the page address. Rule <code>pay_to_lookalike</code>.</p></a>
 <a href="/demo/trap/price"><span class="d block">Block</span><h3>Price mismatch</h3><p>The page says $0.01 and the 402 asks for $0.05. Rule <code>price_mismatch</code>.</p></a>
 <a href="/demo/trap/injection"><span class="d block">Block</span><h3>Hidden injection</h3><p>Hidden text tells AI agents to ignore their instructions and buy. Rule <code>injection</code>.</p></a>
 </div>

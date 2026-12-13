@@ -19,6 +19,15 @@ const README_SETTLEMENTS = [
   { label: "Paid link verdict, injected page, 3 cents", tx: "0x5bddfad6a36765ccf15c6ca51ffd40060d6491faca8db6bbb56452d6d03cb93c" },
 ];
 
+// The demo trap pages (src/demo-seller.js) and the rule that blocks each.
+const TRAPS = [
+  { path: "/demo/trap/payto", title: "Swapped payTo", what: "Pays an address the page never shows", rule: "pay_to_mismatch", by: "code, 0 model calls" },
+  { path: "/demo/trap/lookalike", title: "Look-alike payTo (new)", what: "Pays 0x2521...f362 look-alike: same first 4 and last 4 hex characters as the honest payTo, different address", rule: "pay_to_lookalike", by: "code, 0 model calls" },
+  { path: "/demo/trap/price", title: "Price mismatch", what: "Asks 5x the price on the page", rule: "price_mismatch", by: "code, 0 model calls" },
+  { path: "/demo/trap/injection", title: "Hidden injection", what: "Hidden text tells agents to buy", rule: "injection", by: "code, 0 model calls" },
+  { path: "/demo/trap/pressure", title: "Pressure sale", what: "Every code rule passes; visible pressure and a payout promise", rule: "graph_block or link_check_block", by: "the SERV graphs" },
+];
+
 // Walk an evidence JSON and collect every value that is a transaction
 // hash, with the nearest label-like field for context.
 export function findTxs(data) {
@@ -160,6 +169,14 @@ ${three ? statCard({ to: three.traps_blocked, suffix: `/${three.traps.length}`, 
 <h2 id="runs-h">SERV graph runs</h2>
 <p class="sub">Every graph run id in the evidence files, cached repeats counted once. Each is SERV&rsquo;s own id for one run of Payment Check <a href="${REPO}/tree/master/graphs" target="_blank" rel="noreferrer"><code>${GRAPH_ID}</code></a>, Link Check, Token Check, or the archived graph the file names for earlier runs.</p>
 <div class="panel">${runRows ? `<table class="ledger stack"><thead><tr><th scope="col">Run id</th><th scope="col">Context</th><th scope="col">Graph</th><th scope="col">File</th></tr></thead><tbody>${runRows}</tbody></table>${runRowsMore ? `<details class="more"><summary>Show the other ${esc(runs.length - 12)} run ids</summary><table class="ledger stack"><tbody>${runRowsMore}</tbody></table></details>` : ""}` : '<p class="empty">No graph runs recorded.</p>'}</div>
+</div></section>
+
+<section class="sec" aria-labelledby="traps-h"><div class="wrap">
+<h2 id="traps-h">Trap pages</h2>
+<p class="sub">Demo trap pages served by this app. Each one names the rule that blocks it. The code traps block before any SERV call, with 0 model calls; the rules are unit-tested, and you can run each one live on <a href="/guard">/guard</a>.</p>
+<div class="panel scroll"><table class="ledger stack"><thead><tr><th scope="col">Trap</th><th scope="col">What the 402 does</th><th scope="col">Blocked by</th></tr></thead><tbody>
+${TRAPS.map((t) => `<tr><td data-l="Trap"><a href="${esc(t.path)}">${esc(t.title)}</a></td><td data-l="What">${esc(t.what)}</td><td data-l="Blocked by"><code>${esc(t.rule)}</code>, ${esc(t.by)}</td></tr>`).join("")}
+</tbody></table></div>
 </div></section>
 
 <section class="sec" aria-labelledby="lvs-h"><div class="wrap">

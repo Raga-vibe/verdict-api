@@ -41,13 +41,14 @@ export const RULE_LABELS = {
   replay_in_flight: "No identical check already running",
   page_fetch: "Seller page fetched by the server, not the agent",
   page_empty: "Page has readable text",
+  pay_to_lookalike: "payTo is not a look-alike of the page address",
   pay_to_mismatch: "payTo is the address the page shows",
   pay_to_ambiguous: "Page shows only one payment address",
   price_mismatch: "402 amount equals the price on the page",
   price_ambiguous: "Page shows only one price",
   injection: "No hidden instructions aimed at agents",
 };
-export const RULE_ORDER = [["input_limits"], ["network_allowlist", "asset_allowlist", "amount_zero", "amount_over_budget", "amount_over_session_limit", "replay"], ["page_fetch", "page_empty"], ["pay_to_mismatch", "price_mismatch", "injection"]];
+export const RULE_ORDER = [["input_limits"], ["network_allowlist", "asset_allowlist", "amount_zero", "amount_over_budget", "amount_over_session_limit", "replay"], ["page_fetch", "page_empty"], ["pay_to_lookalike", "pay_to_mismatch", "price_mismatch", "injection"]];
 export const DLABEL = { pay: "Pay", ask_owner: "Ask the owner", block: "Block" };
 
 // What the client scripts need, serialised once per page.

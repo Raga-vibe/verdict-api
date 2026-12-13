@@ -209,7 +209,7 @@ function openapiDoc() {
       "/arena/terms": { get: { summary: "Arena entry x402 terms, free", responses: { 200: { description: "x402 v2 terms" } } } },
       "/demo/seller": { get: { summary: "Honest demo seller page (Kite testnet, sells nothing)", responses: { 200: { description: "HTML" } } } },
       "/demo/seller/terms": { get: { summary: "Matching x402 terms as a ready POST /v1/guard/check body, fresh order id each call", responses: { 200: { description: "Guard check body" } } } },
-      "/demo/trap/{kind}": { get: { summary: "Trap page: kind is payto, price, injection or pressure (pressure passes every code rule; only the SERV graphs can catch it)", responses: { 200: { description: "HTML" } } } },
+      "/demo/trap/{kind}": { get: { summary: "Trap page: kind is payto, lookalike, price, injection or pressure (pressure passes every code rule; only the SERV graphs can catch it)", responses: { 200: { description: "HTML" } } } },
       "/demo/trap/{kind}/terms": { get: { summary: "Trap terms as a POST /v1/guard/check body", responses: { 200: { description: "Guard check body" } } } },
       "/arena/leaderboard": { get: { summary: "Arena leaderboard: traps caught, traps that won, cheapest catch, recent entries", responses: { 200: { description: "Leaderboard" } } } },
       "/dashboard": { get: { summary: "HTML earnings dashboard", responses: { 200: { description: "Dashboard page" } } } },

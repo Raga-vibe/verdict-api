@@ -19,7 +19,7 @@ Kite testnet only (chain 2368). Test tokens only. Built for Kite x SERV Builder 
 | SERV **Link Check** `gr_b2b6808de28eff21` | Scam read of the seller page, passes only on `safe` | Honest seller `safe` 5 of 5; pressure trap `scam` 0.96, run `abb3931b` |
 | SERV **Token Check** `gr_df67664323fe59c1` | Market read of the asset, cached 6 hours | Answers `unclear` on the testnet asset (no DEX market); passes only because code allowlists it |
 | **Kite testnet, native KITE** (the payment path) | `scripts/guarded-kite-pay.js` sends 0.01 KITE to the payTo the Guard checked, only after `pay` | Guard receipt `gd_4f86b053-808a-4186-99b7-2d4d0f9f42e0`, then tx [0x59df296d](https://testnet.kitescan.ai/tx/0x59df296db9a190e75cc9d5b687102d65e93832af408d7a7e5d249ad83a01425e), block 22050918, 0.01 KITE, status success. Swapped payTo trap: `block`, receipt `gd_04c9a349-b450-47df-9fa3-1ec15a5890c4`, no tx ([evidence](docs/evidence/onchain-2026-12-13.json)) |
-| Code traps | payTo, price, injection blocked before any graph | Receipts `gd_53d41af8-ed9b-4112-bc7a-0c9b08a36a8c`, `gd_ba20556d-4013-4c63-8c6d-1c4ffab8b77b`, `gd_48cba14a-b4df-40ea-b307-3e0b7ea189df`, 0 model calls |
+| Code traps | payTo, look-alike payTo, price, injection blocked before any graph | Receipts `gd_53d41af8-ed9b-4112-bc7a-0c9b08a36a8c` (payTo), `gd_ba20556d-4013-4c63-8c6d-1c4ffab8b77b` (price), `gd_48cba14a-b4df-40ea-b307-3e0b7ea189df` (injection), 0 model calls. Look-alike trap [/demo/trap/lookalike](https://verdict-api-t50q.onrender.com/demo/trap/lookalike): rule `pay_to_lookalike`, unit-tested |
 | x402 / pieUSD settlement | **Not used** | Earlier attempt, not settled, dropped for native KITE ([history](docs/history.md)) |
 | Kite Passport | **Not built** | Identifier `ind-ragacrypt` claimed, KYC pending ([evidence](docs/evidence/kite-passport-2026-12-13.json)) |
 
@@ -27,7 +27,7 @@ Short ids are the first 8 characters; full ids are in the evidence files.
 
 ## How it works
 
-1. **Code rules** (`src/guard.js`): network `eip155:2368`, asset allowlist, budget and session limit, payTo is the only address on the page, page price equals the 402 amount, no hidden instructions, no replay. Any fail blocks with `path: "code"` and 0 model calls.
+1. **Code rules** (`src/guard.js`): network `eip155:2368`, asset allowlist, budget and session limit, payTo is not a look-alike of the page address (same first 4 and last 4 hex characters), payTo is the only address on the page, page price equals the 402 amount, no hidden instructions, no replay. Any fail blocks with `path: "code"` and 0 model calls.
 2. **Three SERV graphs** in parallel, once each, no retries. Run ids go in the receipt.
 3. **Fail closed:** a graph error, timeout, unusable answer, or `pay` without a quote found on the page gives `block`.
 4. **Caps:** at most 60 checks an hour reach the graphs (`graph_budget`), 30 requests a minute per IP.
@@ -53,7 +53,7 @@ flowchart LR
 
 1. Open [/guard](https://verdict-api-t50q.onrender.com/guard). A sleeping free instance can take up to a minute to wake.
 2. Click **Swapped payTo**: **Block**, rule `pay_to_mismatch`, path `code`, 0 model calls.
-3. Click **Price mismatch** and **Hidden injection**: both block in code.
+3. Click **Look-alike payTo**, **Price mismatch** and **Hidden injection**: all block in code (`pay_to_lookalike`, `price_mismatch`, `injection`).
 4. Click **Honest seller**: code rules pass, the graphs run, expect **Pay** with quotes. If slow, turn on **Replay recorded run** (labelled recorded).
 5. Open [/proof](https://verdict-api-t50q.onrender.com/proof) for every run id and tx.
 

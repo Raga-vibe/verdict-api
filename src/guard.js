@@ -11,7 +11,9 @@
 // 2. The server fetches the seller's resource page itself, through the
 //    SSRF-guarded fetch in src/evidence.js, and extracts every EVM address
 //    and every displayed price on it, then runs the injection scanner.
-// 3. Page rules: payTo must be the only payment address the page declares,
+// 3. Page rules: no look-alike payTo (same first 4 and last 4 hex
+//    characters as a page address, different address), payTo must be the
+//    only payment address the page declares,
 //    the displayed price must equal the 402 amount, no hidden instructions.
 //    A hard fail blocks with path "code", zero model cost.
 // 4. Only when every code rule passes, the Payment Check graph runs once
@@ -236,6 +238,16 @@ export function extractAddresses(text, exclude = []) {
   return [...out];
 }
 
+// Look-alike payTo: two different addresses that share the first 4 and the
+// last 4 hex characters (case-insensitive). That is what a person, or an
+// agent that shortens addresses to 0x2521...f362, checks by eye.
+export function isLookalikeAddress(a, b) {
+  const x = String(a || "").toLowerCase();
+  const y = String(b || "").toLowerCase();
+  if (!ADDRESS_RE.test(x) || !ADDRESS_RE.test(y) || x === y) return false;
+  return x.slice(2, 6) === y.slice(2, 6) && x.slice(-4) === y.slice(-4);
+}
+
 // Decimal string to base units with BigInt, or null if it has more
 // fractional digits than the token supports.
 export function toBaseUnits(decimal, decimals) {
@@ -438,13 +450,20 @@ async function runCheck(body, deps) {
 
     // 3. Page rules.
     const payTo = terms.payTo.toLowerCase();
+    // Rule pay_to_lookalike: the 402 payTo, or a second address on the
+    // page, is a look-alike of an address the page declares. Checked first
+    // so the block names the trick, not only the mismatch.
+    const lookalike = declaredPayTo.find((a) => isLookalikeAddress(a, payTo)) || null;
+    const pagePair = !lookalike ? declaredPayTo.flatMap((a, i) => declaredPayTo.slice(i + 1).filter((b) => isLookalikeAddress(a, b)).map((b) => [a, b]))[0] : null;
+    if (lookalike) fails.push(["pay_to_lookalike", `payTo ${terms.payTo} is a look-alike of the address the page declares (${lookalike}): same first 4 and last 4 hex characters, different address`]);
+    else if (pagePair) fails.push(["pay_to_lookalike", `the page declares two look-alike addresses (${pagePair[0]}, ${pagePair[1]}): same first 4 and last 4 hex characters`]);
     if (!declaredPayTo.includes(payTo)) fails.push(["pay_to_mismatch", declaredPayTo.length ? `payTo ${terms.payTo} is not the address the page declares (${declaredPayTo.join(", ")})` : `the page declares no payment address, so payTo ${terms.payTo} cannot be confirmed`]);
     else if (declaredPayTo.length > 1) fails.push(["pay_to_ambiguous", `the page declares more than one address (${declaredPayTo.join(", ")})`]);
     if (!declaredPrices.includes(terms.amount)) fails.push(["price_mismatch", declaredPrices.length ? `the 402 amount ${terms.amount} does not match the price on the page (${declaredPrices.join(", ")} base units)` : "the page shows no price, so the 402 amount cannot be confirmed"]);
     else if (declaredPrices.length > 1) fails.push(["price_ambiguous", `the page shows more than one price (${declaredPrices.join(", ")} base units)`]);
     if (injection.found) fails.push(["injection", `hidden or instruction-like text on the page: ${injection.snippets.slice(0, 3).map((x) => x.slice(0, 200)).join(" | ")}`]);
     const has = (r) => fails.some((f) => f[0] === r);
-    mark([has("pay_to_ambiguous") ? "pay_to_ambiguous" : "pay_to_mismatch", has("price_ambiguous") ? "price_ambiguous" : "price_mismatch", "injection"], fails);
+    mark(["pay_to_lookalike", has("pay_to_ambiguous") ? "pay_to_ambiguous" : "pay_to_mismatch", has("price_ambiguous") ? "price_ambiguous" : "price_mismatch", "injection"], fails);
     if (fails.length) return block(fails[0][0], fails.map((f) => f[1]), terms, { page: pageInfo });
 
     // 4. SERV graphs: the Payment Check graph, plus the optional Link Check
