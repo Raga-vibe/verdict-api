@@ -36,6 +36,26 @@ export function loadRecordedRuns(file = new URL("../docs/evidence/guard-2026-12-
         },
       };
     }
+    // The first live pay on the honest seller (graph_v2_first_pay) is the
+    // recorded honest run. The earlier fail-safe block stays in the
+    // evidence file as history, and on the page as seller_before_fix.
+    const fp = d.graph_v2_first_pay?.response;
+    if (fp && fp.decision) {
+      if (runs.seller) runs.seller_before_fix = runs.seller;
+      const terms = fp.receipt?.terms || runs.seller?.terms || null;
+      runs.seller = {
+        terms,
+        // The intent of this run was not saved; the demo seller's /terms
+        // always reads like this, with a fresh order id.
+        intent: "Buy one Lagos Weather Pack from Harbor Data (order id not recorded)",
+        recorded_at: d.graph_v2_first_pay.recorded_at || null,
+        response: {
+          decision: fp.decision, reasons: fp.reasons, rule: fp.rule, path: fp.path,
+          quotes: fp.quotes || [], checks: fp.checks, page: fp.page,
+          receipt: fp.receipt ? { id: fp.receipt.id, timestamp: fp.receipt.timestamp, cost: fp.receipt.cost } : null,
+        },
+      };
+    }
     return { date: "2026-12-13", graph_id: g.graph_id, deployed_master: g.deployed_master, runs };
   } catch {
     return null;
