@@ -14,37 +14,9 @@
 // widget `data-wt-state`).
 
 // ---------------------------------------------------------------------------
-// Payment lifecycle: one verdict call, x402 v2 exact on Kite testnet.
-// Every payer moves through the same states: an agent over HTTP, the demo
-// agent, and the browser wallet widget. The server is the authority; the
-// widget and demo mirror these states client-side.
+// Payment messages for the older paid verdict API (x402 v2 exact on Kite
+// testnet). Not the Guard payment path, which is native KITE.
 // ---------------------------------------------------------------------------
-export const PAYMENT_STATES = {
-  UNPAID: { code: "PAYMENT_REQUIRED", http: 402, terminal: false, description: "No payment attached yet. The server answers with the x402 terms." },
-  SIGNED: { code: null, http: null, terminal: false, description: "A PAYMENT-SIGNATURE header is attached; the facilitator will verify it." },
-  VERIFYING: { code: null, http: null, terminal: false, description: "The Pieverse facilitator is verifying the signed authorization." },
-  VERIFY_FAILED: { code: "PAYMENT_FAILED", http: 402, terminal: true, description: "The facilitator rejected the payment. No verdict is returned." },
-  SETTLING: { code: null, http: null, terminal: false, description: "Verification passed; the facilitator is settling the transfer on chain." },
-  SETTLE_FAILED: { code: "PAYMENT_FAILED", http: 402, terminal: true, description: "Verification passed but settlement failed. No verdict is returned." },
-  SETTLED: { code: null, http: null, terminal: false, description: "Payment settled; the verdict pipeline runs next." },
-  DONE: { code: null, http: 200, terminal: true, description: "Verdict returned with a receipt." },
-};
-
-export const PAYMENT_TRANSITIONS = {
-  UNPAID: ["SIGNED"],
-  SIGNED: ["VERIFYING"],
-  VERIFYING: ["VERIFY_FAILED", "SETTLING"],
-  SETTLING: ["SETTLE_FAILED", "SETTLED"],
-  SETTLED: ["DONE"],
-  VERIFY_FAILED: [],
-  SETTLE_FAILED: [],
-  DONE: [],
-};
-
-export function paymentCanTransition(from, to) {
-  return (PAYMENT_TRANSITIONS[from] || []).includes(to);
-}
-
 // What to tell the payer when the facilitator rejects a payment.
 // The facilitator's `invalidReason` is machine-readable; these turn it into
 // the next action. Unknown reasons fall back to the generic hint, which is
@@ -107,18 +79,6 @@ export function paymentFailedBody({ verifyResult }) {
 // then fail for a missing key. A present-but-wrong key still only fails
 // when SERV answers; that is a known limit, not a state this table can see.
 // ---------------------------------------------------------------------------
-export const SERV_STATES = {
-  UNINITIALIZED: { code: null, http: null, terminal: false, description: "Readiness has not been checked yet." },
-  READY: { code: null, http: null, terminal: false, description: "SERV is configured and a verdict can run." },
-  MISSING_KEY: { code: "SERVICE_UNAVAILABLE", http: 503, terminal: true, description: "SERV is not configured, so no verdict can run and no payment may be taken." },
-};
-
-export const SERV_TRANSITIONS = {
-  UNINITIALIZED: ["READY", "MISSING_KEY"],
-  READY: [],
-  MISSING_KEY: [],
-};
-
 export function servState(configured) {
   return configured ? "READY" : "MISSING_KEY";
 }
@@ -154,21 +114,6 @@ export const VERDICT_STAGES = {
   done: "Verdict returned.",
 };
 
-export const VERDICT_STAGE_ORDER = [
-  "fetching_evidence",
-  "scanning",
-  "graph_run",
-  "graph_fallback",
-  "serv_first",
-  "serv_retry",
-  "checking_quotes",
-  "injection_override",
-  "no_evidence_override",
-  "second_opinion",
-  "fallback_failed",
-  "done",
-];
-
 // ---------------------------------------------------------------------------
 // Landing wallet widget: the visitor-facing states of the in-browser try-it.
 // These are message templates ({placeholders} filled in by the widget); the
@@ -195,12 +140,6 @@ export const WIDGET_STATES = {
   done_free: { message: "Done. No payment was needed for this call." },
   incomplete: { message: "Check did not complete. Your wallet was not charged unless a verdict is shown below." },
 };
-
-// Fill a {placeholder} template. The browser scripts carry a two-line copy
-// of this helper because templates are embedded as JSON, not code.
-export function formatStateMessage(template, ctx = {}) {
-  return String(template).replace(/\{(\w+)\}/g, (_, key) => (ctx[key] ?? ""));
-}
 
 // ---------------------------------------------------------------------------
 // Dashboard refresh: live polling of /stats.

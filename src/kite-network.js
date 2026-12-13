@@ -12,9 +12,6 @@ const ADDR_RE = /^0x[0-9a-fA-F]{40}$/;
 export function kitescanTx(hash) {
   return typeof hash === "string" && TX_RE.test(hash) ? `${config.kite.explorer}/tx/${hash}` : null;
 }
-export function kitescanAddress(addr) {
-  return typeof addr === "string" && ADDR_RE.test(addr) ? `${config.kite.explorer}/address/${addr}` : null;
-}
 export function kitescanToken(addr) {
   return typeof addr === "string" && ADDR_RE.test(addr) ? `${config.kite.explorer}/token/${addr}` : null;
 }
