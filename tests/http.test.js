@@ -6,6 +6,8 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 
 process.env.PAYMENTS_MODE = "off";
+// Keep test runs out of the real data/guard-state.json.
+process.env.GUARD_STATE_FILE = "memory";
 process.env.SERV_API_KEY = "";
 process.env.GRAPH_MODE = "off";
 const { app } = await import("../src/server.js");
