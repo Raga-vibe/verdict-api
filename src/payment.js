@@ -321,13 +321,17 @@ function paidRoute({ route, cents, payTo, description, terms: termsFor, required
       };
       next();
     };
-    // The library answers a failed verification with an empty {} body.
+    // The library answers a failed verification with a bare body.
     // Swap that one case for the payment table's error body, using this
     // request's own facilitator outcome from the payment context.
     // Successful payments and any non-empty body pass through untouched.
     const originalJson = res.json.bind(res);
     res.json = (body) => {
-      if (res.statusCode === 402 && body && typeof body === "object" && Object.keys(body).length === 0) {
+      // @x402/express 2.26 sent {} here; 2.34 sends {"error": "<reason>"}.
+      // Either way it is the library's bare body (no "code"), so swap it.
+      const bare = body && typeof body === "object" && !Array.isArray(body) && body.code === undefined
+        && Object.keys(body).every((k) => k === "error") && (body.error === undefined || typeof body.error === "string");
+      if (res.statusCode === 402 && bare) {
         const verifyResult = paymentContext.getStore()?.verifyResult ?? null;
         return originalJson(paymentFailedBody({ verifyResult }));
       }
