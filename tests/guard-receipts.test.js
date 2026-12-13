@@ -13,7 +13,7 @@ const result = (id, extra = {}) => ({
   decision: "pay", rule: null, path: "graph", reasons: ["secret reason text"], quotes: [{ quote: "q" }],
   receipt: {
     id, timestamp: "2026-12-13T06:49:00.000Z",
-    terms: { payTo: "0x25212683210dFb9F0763Df7488301F198d2ef362", amount: "10000000000000000", asset: "0x38129cf4ce5e183eff248f42a7d345bb1b47621a", network: "eip155:2368", resource: "https://user:pw@seller.example/item?token=abc#frag" },
+    terms: { payTo: "0x25212683210dFb9F0763Df7488301F198d2ef362", amount: "10000000000000000", asset: "native", network: "eip155:2368", resource: "https://user:pw@seller.example/item?token=abc#frag" },
     cost: { model_calls: 1, graph_run_id: "61dcb310-4df2-4243-bfb3-cc236844456e", graph_path: "hard_read", quotes_verified: 3 },
   },
   ...extra,

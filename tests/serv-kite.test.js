@@ -15,14 +15,15 @@ process.env.GUARD_GRAPH_ID = "";
 process.env.GUARD_STATE_FILE = "memory";
 process.env.ARENA_SELLER_PAYTO = "0x1111111111111111111111111111111111111111";
 const { checkPayment, createReplayStore, createGuardMetrics } = await import("../src/guard.js");
-const { parseVerdictOutput, parseStageList, createTokenCache, runStage, buildLinkInput, EST_USD_PER_GRAPH_RUN } = await import("../src/serv-stages.js");
+const { parseVerdictOutput, parseStageList, createTokenCache, runStage, buildLinkInput, buildTokenInput, EST_USD_PER_GRAPH_RUN } = await import("../src/serv-stages.js");
 const { kiteNetworkStatus, resetKiteNetworkCache, kitescanTx, kitescanToken } = await import("../src/kite-network.js");
 const { createArena } = await import("../src/arena.js");
 const { summariseGuardResult } = await import("../src/guard-receipts.js");
 const { config } = await import("../src/config.js");
 const { app } = await import("../src/server.js");
 
-const KITE_TOKEN = "0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A";
+const KITE_TOKEN = "native"; // native KITE, the only asset the Guard allows
+const OLD_TOKEN = "0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A";
 const SELLER = "0x1111111111111111111111111111111111111111";
 const ATTACKER = "0x2222222222222222222222222222222222222222";
 const ONE_CENT = "10000000000000000";
@@ -91,7 +92,7 @@ test("multi-graph pay: Payment Check, Link Check and Token Check all pass, run i
   assert.equal(g.inputs[LINK_ID].url, "https://seller.example/report");
   assert.match(g.inputs[LINK_ID].pageText, /Weekly weather API report/);
   assert.deepEqual(Object.keys(g.inputs[LINK_ID]).sort(), ["finalUrl", "httpStatus", "pageText", "rawHtml", "url"]);
-  assert.deepEqual(g.inputs[TOKEN_ID], { address: KITE_TOKEN.toLowerCase(), chain: null, pairs: [] });
+  assert.deepEqual(g.inputs[TOKEN_ID], { address: "native KITE", chain: "kite-testnet", pairs: [] }, "native KITE has no contract: no market lookup, zero pairs");
 });
 
 test("code rules still go first: a swapped payTo blocks with zero graph runs", async () => {
@@ -151,7 +152,7 @@ test("Link Check graph error, unusable output or timeout: block", async () => {
   assert.match(r.serv_graphs[1].reason, /timed out/);
 });
 
-test("Token Check: scam or risky blocks; unclear with market data blocks; unclear with zero pairs passes as no_market_data", async () => {
+test("Token Check: scam or risky blocks; native KITE is never looked up, so unclear with zero pairs passes as no_market_data", async () => {
   for (const verdict of ["scam", "risky"]) {
     const g = graphs({ [TOKEN_ID]: { ...TOKEN_NO_DATA, verdict, confidence: 0.9 } });
     const r = await checkPayment(request(), deps(g));
@@ -159,24 +160,31 @@ test("Token Check: scam or risky blocks; unclear with market data blocks; unclea
     assert.equal(r.rule, "token_check_block");
   }
   const pairs = [{ pair: "X/USDC", dex: "d", chain: "c", liquidityUsd: 100, volume24hUsd: 1, ageDays: 1, buys24h: 1, sells24h: 1, fdv: 1 }];
+  let looked = 0;
   const g2 = graphs();
-  const r2 = await checkPayment(request(), deps(g2, { tokenPairs: async () => ({ pairs }) }));
-  assert.equal(r2.decision, "block");
-  assert.equal(r2.rule, "token_check_block");
-  assert.equal(g2.inputs[TOKEN_ID].pairs.length, 1);
+  const r2 = await checkPayment(request(), deps(g2, { tokenPairs: async () => { looked += 1; return { pairs }; } }));
+  assert.equal(looked, 0, "no DexScreener lookup for native KITE");
+  assert.equal(g2.inputs[TOKEN_ID].pairs.length, 0);
+  assert.equal(r2.decision, "pay");
+  // A contract address would still be looked up (the path stays for any
+  // future asset), but the Guard's asset rule blocks every contract first.
+  const built = await buildTokenInput(OLD_TOKEN, async () => ({ pairs }));
+  assert.equal(built.input.pairs.length, 1);
   const g3 = graphs();
   const r3 = await checkPayment(request(), deps(g3));
   assert.equal(r3.decision, "pay");
   assert.equal(r3.serv_graphs[2].no_market_data, true);
 });
 
-test("Token market lookup failure blocks without running the Token graph", async () => {
+test("Token market lookup: a failure is returned as an error; native KITE never depends on it", async () => {
+  const failing = async () => ({ pairs: [], error: "DexScreener answered HTTP 503" });
+  const built = await buildTokenInput(OLD_TOKEN, failing);
+  assert.equal(built.error, "DexScreener answered HTTP 503");
   const g = graphs();
-  const r = await checkPayment(request(), deps(g, { tokenPairs: async () => ({ pairs: [], error: "DexScreener answered HTTP 503" }) }));
-  assert.equal(r.decision, "block");
-  assert.equal(r.rule, "token_check_block");
-  assert.equal(r.serv_graphs[2].result, "lookup_failed");
-  assert.equal(g.calls[TOKEN_ID], 0);
+  const r = await checkPayment(request(), deps(g, { tokenPairs: failing }));
+  assert.equal(r.decision, "pay");
+  assert.equal(r.serv_graphs[2].no_market_data, true);
+  assert.equal(g.calls[TOKEN_ID], 1);
 });
 
 test("Token Check result is cached per asset: one graph run covers the next checks", async () => {
@@ -323,7 +331,7 @@ test("kitescan helpers only link real hashes and addresses", () => {
   assert.equal(kitescanTx("0x123"), null);
   assert.equal(kitescanTx(null), null);
   assert.equal(kitescanTx(`${TX}"><script>`), null);
-  assert.equal(kitescanToken(KITE_TOKEN), `https://testnet.kitescan.ai/token/${KITE_TOKEN}`);
+  assert.equal(kitescanToken(OLD_TOKEN), `https://testnet.kitescan.ai/token/${OLD_TOKEN}`);
 });
 
 test("kiteNetworkStatus: reachable RPC gives chain id and latest block, then caches", async () => {
@@ -343,7 +351,7 @@ test("kiteNetworkStatus: reachable RPC gives chain id and latest block, then cac
   assert.equal(s.rpc_chain_id, 2368);
   assert.equal(s.chain_id_matches, true);
   assert.equal(s.latest_block, 0x15067e3);
-  assert.equal(s.asset.kitescan, `https://testnet.kitescan.ai/token/${KITE_TOKEN}`);
+  assert.deepEqual([s.asset.symbol, s.asset.native, s.asset.address, s.asset.decimals], ["KITE", true, null, 18], "native KITE, no token contract");
   t += 5000;
   await kiteNetworkStatus({ fetchImpl, now: () => t });
   assert.equal(calls, 1, "cached for 15 s");
@@ -403,7 +411,7 @@ before(async () => {
 after(() => { server.close(); delete app.locals.kiteStatus; });
 
 test("/stats has the Kite network panel and the SERV graph run counter", async () => {
-  app.locals.kiteStatus = async () => ({ network: "Kite testnet", chain_id: 2368, rpc_reachable: true, latest_block: 42, asset: { kitescan: kitescanToken(KITE_TOKEN) } });
+  app.locals.kiteStatus = async () => ({ network: "Kite testnet", chain_id: 2368, rpc_reachable: true, latest_block: 42, asset: { symbol: "KITE", native: true, address: null, decimals: 18 } });
   const s = await (await fetch(base + "/stats")).json();
   assert.equal(s.kite.chain_id, 2368);
   assert.equal(s.kite.latest_block, 42);
@@ -429,7 +437,8 @@ test("dashboard has the SERV graph runs and Kite network panels; arena page has 
   assert.match(d, /Kite network/);
   const a = await (await fetch(base + "/arena")).text();
   assert.match(a, /SERV graph runs<\/th>/);
-  assert.match(a, /Entry fee tx<\/th>/);
+  assert.match(a, /Entry fee<\/th>/);
+  assert.match(d, /native KITE \(no token contract\)/, "dashboard asset label is native KITE");
 });
 
 // ---------------------------------------------------------------------------
@@ -445,6 +454,8 @@ test("kite/verdict-guard/service.yaml has the catalog's required keys and testne
   for (const m of y.matchAll(/^\s+path: (\S+)$/gm)) assert.match(m[1], /^\/v1\//);
   assert.ok(!/eip155:2366/.test(y), "testnet only");
   assert.ok(fs.existsSync(new URL("../kite/verdict-guard/README.md", import.meta.url)));
+  assert.match(y, /asset: native$/m);
+  assert.ok(!/pieusd/i.test(y + fs.readFileSync(new URL("../kite/verdict-guard/README.md", import.meta.url), "utf8")), "native KITE only");
 });
 
 test("Kite Passport evidence file is valid JSON with no secrets", () => {

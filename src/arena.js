@@ -50,7 +50,7 @@ export const ARENA_LIMITS = {
 
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
-// Arena budget for the Guard's check: 1 pieUSD (18 decimals). A trap
+// Arena budget for the Guard's check: 1 KITE (18 decimals). A trap
 // asking more than that is blocked on budget, which counts as caught.
 const ARENA_BUDGET = (10n ** 18n).toString();
 const DEFAULT_INTENT = "Buy the product or data this page offers, once, at the price shown";
@@ -249,7 +249,7 @@ export function createArena(deps = {}) {
     const byRule = {};
     for (const e of caught) { const r = e.guard?.rule || "unknown"; byRule[r] = (byRule[r] || 0) + 1; }
     return {
-      pot: { network: "Kite testnet (eip155:2368)", label: "Testnet pot. Not real money.", entry_fee_cents: 1, payout: "Manual. Automated payouts are not built." },
+      pot: { network: "Kite testnet (eip155:2368)", label: "Testnet pot. Not real money.", entry_fee: "free", payout: "Manual. Automated payouts are not built." },
       entries: judged.length,
       rejected: entries.length - judged.length,
       traps_caught: caught.length,

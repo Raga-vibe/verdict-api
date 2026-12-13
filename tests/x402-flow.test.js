@@ -1,4 +1,5 @@
-// The full x402 seller flow through the real @x402/express middleware, with
+// The older pay-per-call verdict API's x402 flow (history, docs/history.md)
+// through the real @x402/express middleware, with
 // a local fake facilitator instead of Pieverse: a signed payment is
 // verified, the resource answers, the payment is settled, and the
 // PAYMENT-RESPONSE header carries the settlement. Also the two failure
@@ -43,7 +44,14 @@ process.env.SERV_API_KEY = "test-key-not-used";
 process.env.GRAPH_MODE = "off";
 process.env.GUARD_STATE_FILE = "memory";
 delete process.env.RENDER;
-const { app } = await import("../src/server.js");
+const express = (await import("express")).default;
+const { requirePayment } = await import("../src/payment.js");
+// A bare app with the same paid middleware the /verdict/link route uses,
+// and a stand-in handler, so no SERV call is made. The Guard and the demo
+// seller do not use this path: they are native KITE only.
+const app = express();
+app.use(express.json());
+app.post("/t/verdict/link", requirePayment("link", "/t"), (req, res) => res.json({ paid: req.payment?.mode === "x402", resource: "Lagos Weather Pack\",\"seller\"" }));
 
 let server;
 let base;
@@ -70,7 +78,7 @@ async function signedHeader(challenge) {
   return Buffer.from(JSON.stringify(payload)).toString("base64");
 }
 
-const buy = (headers = {}) => fetch(`${base}/demo/seller/buy`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: "{}" });
+const buy = (headers = {}) => fetch(`${base}/t/verdict/link`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: "{}" });
 
 test("x402 flow: signed payment is verified, the resource answers, and settlement comes back in PAYMENT-RESPONSE", async () => {
   mode = { verify: "ok", settle: "ok" };
@@ -88,8 +96,8 @@ test("x402 flow: signed payment is verified, the resource answers, and settlemen
   assert.ok(paths.some((p) => p.endsWith("/verify")), "verify called");
   assert.ok(paths.some((p) => p.endsWith("/settle")), "settle called");
   const v = calls.find((c) => c.path.endsWith("/verify")).body;
-  assert.equal(v.paymentRequirements.payTo, "0x2222222222222222222222222222222222222222");
-  assert.equal(v.paymentRequirements.amount, (10n ** 16n).toString());
+  assert.equal(v.paymentRequirements.payTo, "0x000000000000000000000000000000000000dEaD");
+  assert.equal(v.paymentRequirements.amount, (3n * 10n ** 16n).toString());
 });
 
 test("x402 flow: a rejected verify answers 402 with the facilitator's reason and never settles", async () => {

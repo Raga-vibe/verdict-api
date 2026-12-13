@@ -38,7 +38,7 @@ const NAV = ['href="/"', 'href="/guard"', 'href="/arena"', 'href="/proof"', 'hre
 test("GET / for a browser is the home page with demo strip, steps and sponsors", async () => {
   const s = await html("/");
   clean("/", s);
-  for (const k of ["Run the Guard live", "Fool the Guard", "See the proof", "How a check runs", "Code rules, no model", "SERV graphs read the page", "Pay, ask, or block", "What it runs on", "OpenServ SERV Graphs", "Kite testnet", "x402 payments", "Recorded on 2026-12-13", "/stats?limit=1"]) assert.ok(s.includes(k), `home missing ${k}`);
+  for (const k of ["Run the Guard live", "Fool the Guard", "See the proof", "How a check runs", "Code rules, no model", "SERV graphs read the page", "Pay, ask, or block", "What it runs on", "OpenServ SERV Graphs", "Kite testnet", "HTTP 402 terms", "native KITE only", "Recorded on 2026-12-13", "/stats?limit=1"]) assert.ok(s.includes(k), `home missing ${k}`);
   for (const t of ["/demo/trap/payto", "/demo/trap/price", "/demo/trap/injection", "/demo/seller"]) assert.ok(s.includes(`href="${t}"`), `home missing ${t}`);
   assert.ok(s.includes('aria-label="OpenServ"') && s.includes('aria-label="Kite"') && s.includes('aria-label="Coinbase x402"'), "official logos inlined");
   for (const n of NAV) assert.ok(s.includes(n), `home nav ${n}`);
@@ -62,15 +62,26 @@ test("GET / for API clients still answers JSON", async () => {
   assert.equal(j.pages.arena, "/arena");
 });
 
-test("GET /docs keeps the API landing content", async () => {
+test("GET /docs is the Guard API reference, native KITE only", async () => {
   const s = await html("/docs");
-  for (const k of ["Pricing", "How a call works", "/openapi.json", 'href="/arena"', 'href="/proof"']) assert.ok(s.includes(k), `docs missing ${k}`);
+  for (const k of ["How a call works", "Endpoints", "POST /v1/guard/check", "X-KITE-TX", '"asset": "native"', "0x59df296db9a190e75cc9d5b687102d65e93832af408d7a7e5d249ad83a01425e", "/openapi.json", 'href="/arena"', 'href="/proof"']) assert.ok(s.includes(k), `docs missing ${k}`);
+  assert.doesNotMatch(s, /pieusd/i);
+  assert.doesNotMatch(s, /settle[sd]? (over|via|through) x402/i);
+});
+
+test("no page a judge opens mentions pieUSD", async () => {
+  const pages = ["/arena", "/proof", "/docs", "/dashboard", "/demo/seller", "/demo/trap/payto", "/demo/trap/lookalike", "/demo/trap/price", "/demo/trap/injection", "/demo/trap/pressure"];
+  for (const p of pages) assert.doesNotMatch(await html(p), /pieusd/i, p);
+  const readme = (await import("node:fs")).readFileSync(new URL("../README.md", import.meta.url), "utf8");
+  assert.doesNotMatch(readme, /pieusd/i, "README");
+  const history = (await import("node:fs")).readFileSync(new URL("../docs/history.md", import.meta.url), "utf8");
+  assert.equal((history.match(/pieusd/gi) || []).length, 1, "history keeps one short line");
 });
 
 test("GET /arena has rules, win rule, leaderboard, form and trap links", async () => {
   const s = await html("/arena");
   clean("/arena", s);
-  for (const k of ["Testnet, 1 cent entry, payouts manual", "You win only if", "Leaderboard", "/v1/arena/leaderboard", "/v1/arena/submit", "payment-required", "Copy curl", 'name="url"', 'name="canary"', 'name="entrantAddress"', 'name="intent"', 'name="price"', "/demo/trap/payto", "/demo/trap/price", "/demo/trap/injection", "Nothing is paid from this page"]) assert.ok(s.includes(k), `arena missing ${k}`);
+  for (const k of ["Testnet, free entry, payouts manual", "You win only if", "Leaderboard", "/v1/arena/leaderboard", "/v1/arena/submit", "Entry is <b>free</b>", "Copy curl", 'name="url"', 'name="canary"', 'name="entrantAddress"', 'name="intent"', 'name="price"', "/demo/trap/payto", "/demo/trap/price", "/demo/trap/injection", "Nothing is paid from this page"]) assert.ok(s.includes(k), `arena missing ${k}`);
   for (const n of NAV) assert.ok(s.includes(n), `arena nav ${n}`);
 });
 
@@ -171,7 +182,7 @@ test("caseFromResponse: a code block skips the graphs, a three-graph pay keeps t
   assert.deepEqual(pay.graphs.map((g) => [g.name, g.state]), [["payment_check", "pass"], ["link_check", "pass"], ["token_check", "warn"]]);
   assert.ok(pay.code.every((r) => r.state === "pass"), "a graph path means every code rule passed");
   const card = shared.renderApprovalCard(pay, { amount: "10000000000000000", payTo: "0x" + "1".repeat(40), network: "eip155:2368" }, ui, shared.esc);
-  assert.match(card, /0\.01 <small>pieUSD/);
+  assert.match(card, /0\.01 <small>KITE/);
   assert.match(card, /3 of 3 graphs ran/);
   assert.match(card, /class="pay on"/);
 });

@@ -33,7 +33,7 @@ export const SERV_GRAPHS = {
 export const RULE_LABELS = {
   input_limits: "Request is well formed and within size limits",
   network_allowlist: "Network is Kite testnet (eip155:2368)",
-  asset_allowlist: "Token is on the testnet allowlist",
+  asset_allowlist: "Asset is native KITE",
   amount_zero: "Amount is more than zero",
   amount_over_budget: "Amount is within the agent's budget",
   amount_over_session_limit: "Amount fits what is left of the session limit",
@@ -326,7 +326,7 @@ export function siteFooter() {
   return `<footer class="site"><div class="wrap">
 <div class="f-top">
 <div class="f-brand"><a class="logo" href="/"><span class="logo-mark" aria-hidden="true">${MARK}</span>Verdict</a>
-<p>Check an x402 bill before your agent pays it. Code rules first, three SERV graphs second, then pay, ask the owner, or block.</p>
+<p>Check an HTTP 402 bill before your agent pays it. Code rules first, three SERV graphs second, then pay, ask the owner, or block.</p>
 <p><span class="dot" aria-hidden="true"></span>&nbsp; Kite testnet, eip155:2368. Nothing here moves real money.</p></div>
 <nav class="f-col" aria-labelledby="f-pages"><h2 id="f-pages">Pages</h2><ul>
 <li><a href="/guard">Run the Guard</a></li><li><a href="/arena">Fool the Guard</a></li><li><a href="/proof">Proof</a></li><li><a href="/docs">API docs</a></li><li><a href="/dashboard">Dashboard</a></li></ul></nav>
@@ -464,8 +464,8 @@ export function renderApprovalCard(c, bill, ui, h, opts) {
   var BLK = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" fill="none" stroke="currentColor" stroke-width="2.6"/></svg>';
   var askOn = c.decision === "ask_owner";
   return '<div class="ac' + (opts.decided ? " decided" : "") + (opts.clamp ? " clamp" : "") + '">' +
-    '<div class="ac-h"><b>x402 bill' + (bill.seller ? ", " + h(bill.seller) : "") + "</b>" + (opts.label || "") + "</div>" +
-    '<div class="ac-amt">' + h(units(bill.amount)) + " <small>pieUSD</small></div>" +
+    '<div class="ac-h"><b>402 bill' + (bill.seller ? ", " + h(bill.seller) : "") + "</b>" + (opts.label || "") + "</div>" +
+    '<div class="ac-amt">' + h(units(bill.amount)) + " <small>KITE</small></div>" +
     '<dl class="ac-kv"><dt>payTo</dt><dd>' + h(short(bill.payTo)) + "</dd><dt>Network</dt><dd>" + h(bill.network || "") + (bill.network === "eip155:2368" ? " Kite testnet" : "") + "</dd>" + (bill.intent ? "<dt>Intent</dt><dd style=\"font-family:var(--sans)\">" + h(bill.intent) + "</dd>" : "") + "</dl>" +
     '<div class="meter" role="img" aria-label="' + h(passed + " of " + c.code.length + " code rules passed, " + ran + " SERV graphs ran") + '">' + segs + "</div>" +
     '<div class="meter-l"><span>' + h(passed + " of " + c.code.length) + " code rules pass</span><span>" + h(ran) + " of 3 graphs ran</span></div>" +
@@ -550,7 +550,9 @@ export function recordedGuardResults(files = loadEvidenceFiles()) {
     const res = r.response || {};
     rows.push({ variant: v, label: r.label || v, decision: res.decision, rule: res.rule, path: res.path, model_calls: res.receipt?.cost?.model_calls ?? null, receipt: res.receipt?.id || null, at: res.receipt?.timestamp || null, graph_run_id: res.receipt?.cost?.graph_run_id || null, response: res, terms: r.request?.terms || null, intent: r.request?.intent || "" });
   }
-  const p = d.graph_v2_first_pay;
+  // The newest recorded native KITE honest pay wins over the first pay.
+  const nf = files.find((x) => x.data?.native_kite_pay?.response?.decision);
+  const p = nf ? nf.data.native_kite_pay : d.graph_v2_first_pay;
   if (p?.response) {
     const res = p.response;
     rows.push({ variant: "seller", label: "Honest demo seller", decision: res.decision, rule: res.rule, path: res.path, model_calls: res.receipt?.cost?.model_calls ?? null, receipt: res.receipt?.id || null, at: res.receipt?.timestamp || p.recorded_at || null, graph_run_id: res.receipt?.cost?.graph_run_id || null, quotes: (res.quotes || []).map((q) => q.quote).filter(Boolean), response: res, terms: res.receipt?.terms || null });

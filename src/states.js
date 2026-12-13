@@ -115,33 +115,6 @@ export const VERDICT_STAGES = {
 };
 
 // ---------------------------------------------------------------------------
-// Landing wallet widget: the visitor-facing states of the in-browser try-it.
-// These are message templates ({placeholders} filled in by the widget); the
-// table is embedded as JSON into the landing page by src/pages.js, so the
-// words the visitor sees come from this one place. Wording matches what the
-// widget showed before, except `balance_low` is now also used when a quiet
-// balance refresh after a check finds too little pieUSD, instead of the
-// check button silently going dead.
-// ---------------------------------------------------------------------------
-export const WIDGET_STATES = {
-  no_wallet: { message: "No wallet found in this browser. Install MetaMask, or open this page inside your wallet app's browser (for example MetaMask on your phone). The check below stays off until a wallet is present." },
-  terms_loading: { message: "Loading the payment terms..." },
-  terms_failed: { message: "Could not load the payment terms. Is the API awake? Reload the page to try again." },
-  wallet_found: { message: "Wallet found. Connect it to check a link for {cents}c in testnet pieUSD." },
-  connecting: { message: "Waiting for your wallet..." },
-  not_connected: { message: "Wallet not connected." },
-  wallet_disconnected: { message: "Wallet disconnected. Connect again to try a check." },
-  balance_low: { message: "Your pieUSD balance is too low for a {cents}c check. Get free testnet pieUSD from the faucet, then check your balance again." },
-  ready: { message: "Ready. Checking costs {cents}c in pieUSD, paid from {address}." },
-  asking_terms: { message: "Asking Verdict for the payment terms..." },
-  awaiting_signature: { message: "Payment: {amount} pieUSD ({cents}c). Approve the signature in your wallet..." },
-  sending: { message: "Signature approved. Sending the paid check..." },
-  done_paid: { message: "Done. Verdict paid and settled on Kite testnet." },
-  done_free: { message: "Done. No payment was needed for this call." },
-  incomplete: { message: "Check did not complete. Your wallet was not charged unless a verdict is shown below." },
-};
-
-// ---------------------------------------------------------------------------
 // Dashboard refresh: live polling of /stats.
 // `live` polls every 5 seconds; `paused` stops the timer, and so does a
 // hidden tab; `error` keeps the last good board on screen and says the

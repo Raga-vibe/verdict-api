@@ -1,7 +1,7 @@
 // Guarded native KITE payment on Kite testnet.
 //
-//   1. GET <seller page>/terms from the Verdict server (x402 terms: payTo,
-//      price, asset, network).
+//   1. GET <seller page>/terms from the Verdict server (the HTTP 402 terms:
+//      payTo, price, asset "native", network).
 //   2. POST those terms to /v1/guard/check.
 //   3. Only on decision "pay" send ONE native KITE transfer (default
 //      0.01 KITE) from the buyer wallet to the payTo the Guard checked, then
@@ -9,9 +9,9 @@
 //   ask_owner, block, a missing or odd answer, a timeout or any other error
 //   before step 3 means nothing is sent (fail closed).
 //
-// This is a native KITE transfer after a Guard pay. It is NOT an x402
-// settlement through the Pieverse facilitator: the seller's terms price
-// the pack in pieUSD, and the buyer wallet holds no pieUSD.
+// This is a plain native KITE transfer after a Guard pay. The terms must
+// name asset "native" (native KITE) and the amount sent is the terms
+// amount, so the buyer pays exactly what the Guard checked.
 //
 // Stopping rules: one Guard check, at most one send per run, never a retry.
 // A lock file is written before the send; if it exists the script refuses
@@ -92,8 +92,12 @@ export async function runGuardedPay({ base, page, fetchImpl = fetch, wallet, amo
   const checkedPayTo = res?.receipt?.terms?.payTo;
   if (checkedPayTo && String(checkedPayTo).toLowerCase() !== payTo.toLowerCase()) return stop("payTo in the Guard receipt differs from the terms");
   if (rec.terms?.network !== `eip155:${KITE_CHAIN_ID}`) return stop(`terms network ${rec.terms?.network} is not Kite testnet`);
+  if (String(rec.terms?.asset || "").toLowerCase() !== "native") return stop(`terms asset ${rec.terms?.asset} is not native KITE`);
   let value;
   try { value = BigInt(amountWei); } catch { return stop("amount is not an integer"); }
+  let termsAmount;
+  try { termsAmount = BigInt(rec.terms?.amount); } catch { return stop("terms amount is not an integer"); }
+  if (value !== termsAmount) return stop(`amount ${value} wei differs from the terms amount ${termsAmount} wei the Guard checked`);
   if (value <= 0n || value > MAX_WEI) return stop(`amount ${value} wei is outside 1..${MAX_WEI}`);
   if (!wallet) return stop("no buyer wallet");
   if (lockFile && existsSync(lockFile)) return stop(`lock file ${lockFile} exists: a send already ran; remove it by hand to send again`);

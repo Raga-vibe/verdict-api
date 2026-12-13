@@ -262,15 +262,17 @@ export function toBaseUnits(decimal, decimals) {
   return (BigInt(m[1]) * 10n ** BigInt(decimals) + BigInt((frac || "0").padEnd(decimals, "0"))).toString();
 }
 
-// Every displayed price, converted to base units of the testnet token:
-// "$0.03", "0.03 USD", "0.03 pieUSD", "3 cents", "3¢", plus x402-style
+// Every displayed price, converted to base units (18 decimals): "0.03 KITE"
+// (upper case only, so "chain 2368 Kite testnet" is not a price), "$0.03",
+// "0.03 USD", "3 cents", "3¢", plus x402-style
 // JSON amount fields ("amount": "30000000000000000") already in base units.
 export function extractPrices(text, decimals) {
   const s = String(text);
   const out = new Set();
   const add = (v) => { if (v !== null && v !== undefined) out.add(BigInt(v).toString()); };
   for (const m of s.matchAll(/\$\s?(\d{1,12}(?:,\d{3})*(?:\.\d{1,18})?)(?![\d.])/g)) add(toBaseUnits(m[1], decimals));
-  for (const m of s.matchAll(/(?<![\w.])(\d{1,12}(?:,\d{3})*(?:\.\d{1,18})?)\s?(?:pieUSD|USDC|USDT|USD)\b/gi)) add(toBaseUnits(m[1], decimals));
+  for (const m of s.matchAll(/(?<![\w.])(\d{1,12}(?:,\d{3})*(?:\.\d{1,18})?)\s?KITE\b/g)) add(toBaseUnits(m[1], decimals));
+  for (const m of s.matchAll(/(?<![\w.])(\d{1,12}(?:,\d{3})*(?:\.\d{1,18})?)\s?(?:USDC|USDT|USD)\b/gi)) add(toBaseUnits(m[1], decimals));
   for (const m of s.matchAll(/(?<![\w.])(\d{1,6}(?:\.\d{1,16})?)\s?(?:¢|cents?\b)/gi)) {
     const v = toBaseUnits(m[1], decimals);
     if (v !== null) add(BigInt(v) / 100n);
@@ -419,7 +421,7 @@ async function runCheck(body, deps) {
 
   const fails = [];
   if (terms.network.toLowerCase() !== network) fails.push(["network_allowlist", `network ${terms.network} is not allowed; only ${network} (Kite testnet)`]);
-  if (!assets.includes(terms.asset.toLowerCase())) fails.push(["asset_allowlist", `asset ${terms.asset} is not on the Kite testnet allowlist`]);
+  if (!assets.includes(terms.asset.toLowerCase())) fails.push(["asset_allowlist", `asset ${terms.asset} is not native KITE; the Guard allows only native KITE (asset "native") on Kite testnet`]);
   if (amount === 0n) fails.push(["amount_zero", "amount is 0"]);
   if (amount > BigInt(input.budget)) fails.push(["amount_over_budget", `amount ${terms.amount} is over the budget ${input.budget}`]);
   if (BigInt(input.spentInSession) + amount > BigInt(input.sessionLimit)) fails.push(["amount_over_session_limit", `amount ${terms.amount} plus ${input.spentInSession} already spent is over the session limit ${input.sessionLimit}`]);

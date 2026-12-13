@@ -151,7 +151,7 @@ ${three ? statCard({ to: three.traps_blocked, suffix: `/${three.traps.length}`, 
 <div class="panel">
 <div class="sp-row"><div>${logo("openserv", 24)}</div><p>SERV Graphs: Payment Check reads the page and must quote it, Link Check judges the page, Token Check reads the asset. The server re-checks every quote.</p><div><a class="m" href="${REPO}/tree/master/graphs" target="_blank" rel="noreferrer">${GRAPH_ID}</a><br><span class="m">${esc(SERV_GRAPHS.link_check.id)}, ${esc(SERV_GRAPHS.token_check.id)}</span><br><span class="status">Live on the Guard</span></div></div>
 <div class="sp-row"><div>${logo("kite", 26)}</div><p>Kite testnet, eip155:2368: the only network the Guard allows. The payment path is native KITE, sent only after a Guard pay: tx <a class="m" href="https://testnet.kitescan.ai/tx/0x59df296db9a190e75cc9d5b687102d65e93832af408d7a7e5d249ad83a01425e" target="_blank" rel="noreferrer">0x59df296d</a>, block 22050918, 0.01 KITE.</p><div><a href="https://testnet.kitescan.ai" target="_blank" rel="noreferrer">testnet.kitescan.ai</a><br><span class="status">Live, testnet, native KITE</span></div></div>
-<div class="sp-row"><div>${logo("x402", 22)}</div><p>x402 and pieUSD settlement: not used for Guard payments. An earlier attempt never settled (the buyer held no pieUSD) and was dropped for native KITE. The Guard still reads x402 style 402 terms.</p><div><span class="status">Not used</span></div></div>
+<div class="sp-row"><div>${logo("x402", 22)}</div><p>HTTP 402 terms: sellers answer 402 with payTo, amount, asset and network in the x402 request format, and the Guard reads them. Payment is native KITE only.</p><div><span class="status">402 terms read</span></div></div>
 </div>
 </div></section>
 
@@ -189,7 +189,7 @@ ${TRAPS.map((t) => `<tr><td data-l="Trap"><a href="${esc(t.path)}">${esc(t.title
 <tr><td>Fool the Guard arena</td><td>Live on testnet; payouts manual</td></tr>
 <tr><td>Counters on /stats</td><td>Live, in memory, reset on restart</td></tr>
 <tr><td>On-chain pay after a Guard pay, native KITE</td><td>Live: one 0.01 KITE transfer to the honest seller, receipt gd_4f86b053-808a-4186-99b7-2d4d0f9f42e0; payTo trap blocked, receipt gd_04c9a349-b450-47df-9fa3-1ec15a5890c4, no tx (onchain-2026-12-13.json)</td></tr>
-<tr><td>x402 / pieUSD settlement</td><td>Not used: earlier attempt, not settled, dropped for native KITE</td></tr>
+<tr><td>Payment asset</td><td>Native KITE only (asset <code>native</code>); any other asset is blocked in code</td></tr>
 <tr><td>Kite Passport session spend, automated payouts</td><td>Not built</td></tr>
 </tbody></table></div>
 </div></section>

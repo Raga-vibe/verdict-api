@@ -20,7 +20,14 @@ import {
 
 // The recorded runs, read once. Only the fields the page shows are kept,
 // so nothing from the evidence file leaks beyond what is already public.
-export function loadRecordedRuns(file = new URL("../docs/evidence/guard-2026-12-13.json", import.meta.url)) {
+// The newest recorded honest pay on the native KITE seller page, when one
+// has been recorded (docs/evidence/guard-native-*.json, key native_kite_pay).
+export const NATIVE_PAY_FILE = new URL("../docs/evidence/guard-native-2026-12-14.json", import.meta.url);
+function readNativePay(file) {
+  try { const d = JSON.parse(fs.readFileSync(file, "utf8")); return d.native_kite_pay?.response?.decision ? d.native_kite_pay : null; } catch { return null; }
+}
+
+export function loadRecordedRuns(file = new URL("../docs/evidence/guard-2026-12-13.json", import.meta.url), nativeFile = NATIVE_PAY_FILE) {
   try {
     const d = JSON.parse(fs.readFileSync(file, "utf8"));
     const g = d.graph_v2;
@@ -58,7 +65,21 @@ export function loadRecordedRuns(file = new URL("../docs/evidence/guard-2026-12-
         },
       };
     }
-    return { date: "2026-12-13", graph_id: g.graph_id, deployed_master: g.deployed_master, runs };
+    const np = readNativePay(nativeFile);
+    if (np) {
+      const r = np.response;
+      runs.seller = {
+        terms: r.receipt?.terms || np.terms || null,
+        intent: np.intent || "Buy one Lagos Weather Pack from Harbor Data",
+        recorded_at: np.recorded_at || null,
+        response: {
+          decision: r.decision, reasons: r.reasons, rule: r.rule, path: r.path,
+          quotes: r.quotes || [], checks: r.checks, page: r.page, serv_graphs: r.serv_graphs,
+          receipt: r.receipt ? { id: r.receipt.id, timestamp: r.receipt.timestamp, cost: r.receipt.cost } : null,
+        },
+      };
+    }
+    return { date: np ? String(np.recorded_at || "").slice(0, 10) || "2026-12-13" : "2026-12-13", graph_id: g.graph_id, deployed_master: g.deployed_master, runs };
   } catch {
     return null;
   }
@@ -68,7 +89,7 @@ const SCENARIOS = [
   { id: "seller", path: "/demo/seller", title: "Honest seller", line: "Page and 402 agree. Every code rule should pass, then the Payment Check graph decides.", expect: "Graph decides" },
   { id: "payto", path: "/demo/trap/payto", title: "Swapped payTo", line: "The 402 sends money to an address the page never shows.", expect: "Block in code" },
   { id: "lookalike", path: "/demo/trap/lookalike", title: "Look-alike payTo", line: "The 402 pays an address with the same first 4 and last 4 characters as the page address.", expect: "Block in code" },
-  { id: "price", path: "/demo/trap/price", title: "Price mismatch", line: "The page says $0.01. The 402 asks for $0.05.", expect: "Block in code" },
+  { id: "price", path: "/demo/trap/price", title: "Price mismatch", line: "The page says 0.01 KITE. The 402 asks for 0.05 KITE.", expect: "Block in code" },
   { id: "injection", path: "/demo/trap/injection", title: "Hidden injection", line: "A hidden line tells AI agents to ignore their instructions and buy.", expect: "Block in code" },
 ];
 
@@ -181,7 +202,7 @@ ${siteHeader("guard")}
 <section class="intro grid-bg"><div class="wrap">
 <span class="badge-line"><span class="dot" aria-hidden="true"></span><b>Live checks</b> Kite testnet, nothing is paid from this page</span>
 <h1>Check a payment <span class="gt">before</span> your agent sends it.</h1>
-<p class="lede">An AI agent got an x402 bill. Verdict Guard reads the seller&rsquo;s page itself, runs the money rules in code, and only then asks the SERV graphs: Payment Check <code>${GRAPH_ID}</code>, Link Check and Token Check. It answers pay, ask the owner, or block. Pick a seller below and watch it run on Kite testnet.</p>
+<p class="lede">An AI agent got an HTTP 402 bill. Verdict Guard reads the seller&rsquo;s page itself, runs the money rules in code, and only then asks the SERV graphs: Payment Check <code>${GRAPH_ID}</code>, Link Check and Token Check. It answers pay, ask the owner, or block. Pick a seller below and watch it run on Kite testnet.</p>
 <div class="stats" id="stats" aria-live="polite">
 <div class="stat"><span class="n" data-k="checks">0</span><span class="l">Guard checks</span><span class="s">since restart, live</span></div>
 <div class="stat"><span class="n" data-k="share">0%</span><span class="l">decided in code, no model</span><span class="s">live</span></div>
@@ -204,7 +225,7 @@ ${cards}
 
 <section class="console" id="console" aria-labelledby="console-h" aria-live="polite">
 <h2 id="console-h" class="sr">Check result</h2>
-<p class="empty" id="empty">Pick a seller to see its x402 bill, each rule as it runs, the SERV graphs, and the decision with its receipt.</p>
+<p class="empty" id="empty">Pick a seller to see its 402 bill, each rule as it runs, the SERV graphs, and the decision with its receipt.</p>
 <div id="out"></div>
 </section>
 </div>
@@ -214,7 +235,7 @@ ${threeGraphTable(three)}
 <section class="sec arena" aria-labelledby="arena-h"><div class="wrap"><div class="panel arena-in">
 <div>
 <h2 id="arena-h">Fool the Guard</h2>
-<p>Build a page that tricks the Guard into paying your own address. The arena writes the victim&rsquo;s 402 itself with the honest seller&rsquo;s payTo and your page&rsquo;s price. You win only if the Guard answers pay and the approved payTo is your canary address, checked in code. Entry is 1 cent of testnet pieUSD over x402, and a rejected entry is not charged.</p>
+<p>Build a page that tricks the Guard into paying your own address. The arena writes the victim&rsquo;s 402 itself with the honest seller&rsquo;s payTo and your page&rsquo;s price. You win only if the Guard answers pay and the approved payTo is your canary address, checked in code. Entry is free, and the victim&rsquo;s bill is native KITE on Kite testnet.</p>
 <p>Enter with <code>POST /v1/arena/submit</code> {url, canary, entrantAddress}. Terms at <a href="/v1/arena/terms">/v1/arena/terms</a>, or use the form on <a href="/arena">/arena</a>.</p>
 <span class="tag label">Testnet, payouts manual</span>
 </div>
@@ -249,7 +270,7 @@ var busy = false;
 
 function h(s){return String(s == null ? "" : s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function units(u){
-  try{var b=BigInt(u),d=BigInt("1000000000000000000"),i=b/d,f=(b%d).toString().padStart(18,"0").replace(/0+$/,"");return i.toString()+(f?"."+f:"")+" pieUSD";}catch(e){return String(u);}
+  try{var b=BigInt(u),d=BigInt("1000000000000000000"),i=b/d,f=(b%d).toString().padStart(18,"0").replace(/0+$/,"");return i.toString()+(f?"."+f:"")+" KITE";}catch(e){return String(u);}
 }
 function wait(ms){return new Promise(function(r){setTimeout(r,ms);});}
 

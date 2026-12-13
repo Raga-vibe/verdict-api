@@ -11,9 +11,9 @@
 //          with the asset's DexScreener pairs fetched by the server. scam,
 //          risky, an unusable answer, an error or a timeout block. "safe"
 //          passes. "unclear" passes ONLY when the server found zero market
-//          pairs for the asset: a testnet token such as pieUSD has no DEX
-//          market, so the graph has nothing to judge, and the asset is
-//          already on the hard-coded Kite testnet allowlist in code. That
+//          pairs for the asset: native KITE, the testnet gas coin, has no
+//          token contract and no DEX market, so the graph has nothing to
+//          judge, and the asset already passed the native KITE rule in code. That
 //          pass is labelled no_market_data in the receipt. An "unclear" with
 //          market data present blocks.
 //
@@ -25,7 +25,7 @@
 // GUARD_EXTRA_GRAPHS (default "link,token") picks the stages; an empty value
 // turns them off. Each stage records {name, id, run_id, result} for the
 // receipt's serv_graphs list.
-import { config } from "./config.js";
+import { config, NATIVE_KITE } from "./config.js";
 import { tokenPairs } from "./evidence.js";
 import { checkQuotes } from "./verdict.js";
 import { jsonObjectSpans } from "./graph-output.js";
@@ -99,6 +99,8 @@ export function buildLinkInput({ resource, page, text, rawHtml }) {
 // DexScreener (src/evidence.js tokenPairs). A lookup error is returned so
 // the stage can block instead of reading "no pairs" as "no market".
 export async function buildTokenInput(asset, lookup = tokenPairs) {
+  // Native KITE has no token contract to look up: the graph gets zero pairs.
+  if (String(asset).toLowerCase() === NATIVE_KITE) return { input: { address: "native KITE", chain: "kite-testnet", pairs: [] }, error: null };
   const r = await lookup(asset, null);
   const pairs = Array.isArray(r?.pairs) ? r.pairs : [];
   return { input: { address: asset, chain: null, pairs }, error: r?.error || null };
@@ -195,7 +197,7 @@ async function runTokenStage(ctx, deps, { id, base, call, timeoutMs, cache }) {
     const detail = { result: r.verdict, confidence: r.confidence, pairs: input.pairs.length, red_flags: r.red_flags, summary: r.summary };
     let done;
     if (r.verdict === "safe") done = { ...entry, ...detail, ok: true, reason: "Token Check graph said safe" };
-    else if (r.verdict === "unclear" && input.pairs.length === 0) done = { ...entry, ...detail, ok: true, no_market_data: true, reason: "Token Check graph found no DEX market for this testnet asset (unclear, no data); the asset passed the Kite testnet allowlist in code" };
+    else if (r.verdict === "unclear" && input.pairs.length === 0) done = { ...entry, ...detail, ok: true, no_market_data: true, reason: "Token Check graph found no DEX market for native KITE (unclear, no data); the asset passed the native KITE rule in code" };
     else done = { ...entry, ...detail, reason: `the Token Check graph said ${r.verdict}` };
     cache.set(ctx.asset, { entry: done });
     return done;

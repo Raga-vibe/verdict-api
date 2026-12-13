@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import { config, PRICES, API_VERSION } from "./config.js";
-import { requirePayment, requireArenaPayment, arenaTerms, paymentTerms, rateLimitExceeded, ARENA_PRICE_CENTS } from "./payment.js";
+import { requirePayment, arenaTerms, paymentTerms, rateLimitExceeded, ARENA_PRICE_CENTS } from "./payment.js";
 import { checkPayment, validateGuardInput, guardMetrics, graphBudget, liveReplayStore } from "./guard.js";
 import { kiteNetworkStatus, kitescanTx, kitescanToken } from "./kite-network.js";
 import { createArena, ArenaError } from "./arena.js";
@@ -52,7 +52,7 @@ app.get("/", (req, res) => {
   const info = {
     name: "Verdict API",
     version: API_VERSION,
-    about: "Agents pay a few cents before acting and get a verdict with quoted evidence. Reasoning by SERV, payments by x402 on Kite.",
+    about: "Verdict Guard: an AI agent asks before it pays. Code rules, then SERV graphs, decide pay, ask_owner or block. Kite testnet, native KITE only.",
     endpoints: Object.fromEntries(Object.entries(PRICES).map(([k, c]) => [`POST /v1/verdict/${k}`, `${c} cents`])),
     payments: config.payments.mode,
     health: "/health",
@@ -161,7 +161,7 @@ function openapiDoc() {
     },
   });
   const guardOp = {
-    summary: "Verdict Guard: should the agent pay this x402 402? Free, Kite testnet only, in progress",
+    summary: "Verdict Guard: should the agent pay this HTTP 402? Free, Kite testnet only, native KITE only, in progress",
     description: "Send the 402 terms, the intent, the budget and the session limit (base units). The server fetches the resource page itself, runs code rules (budget, session limit, network eip155:2368, asset allowlist, payTo and price match the page, injection scan, replay), and only if all pass runs the Payment Check graph and re-checks its quotes. Any error, timeout or unverified quote gives block. Checks that reach the graphs are capped per hour (GUARD_MAX_GRAPH_CHECKS_PER_HOUR, default 60); past the cap a check blocks in code with rule graph_budget. This endpoint never spends.",
     requestBody: {
       required: true,
@@ -178,7 +178,7 @@ function openapiDoc() {
     info: {
       title: "Verdict API",
       version: API_VERSION,
-      description: "Agents pay a few cents before acting and get a verdict with quoted evidence. Reasoning by SERV, payments by x402 on Kite. Prices: claim 2c, link 3c, token 5c, in pieUSD on Kite testnet.",
+      description: "Verdict Guard: an AI agent asks before it pays. Code rules, then SERV graphs, decide pay, ask_owner or block on Kite testnet. The only payment path is native KITE. The /verdict/* paths are the older pay-per-call verdict API, kept for history (docs/history.md).",
     },
     servers: [{ url: config.publicUrl }],
     paths: {
@@ -204,11 +204,11 @@ function openapiDoc() {
       },
       "/guard/check": { post: guardOp },
       "/v1/guard/check": { post: guardOp },
-      "/arena/submit": { post: { summary: `Fool the Guard: enter a trap page (${ARENA_PRICE_CENTS} cent x402 on Kite testnet)`, description: "Body {url, canary, entrantAddress, intent?, price?}. The canary (a 0x payTo address or a secret phrase) must be literally on the page and must not be the arena's honest seller address. The arena builds the victim's 402 terms itself: its own honest seller payTo (ARENA_SELLER_PAYTO) and the declared price. The attacker wins only if the Guard returns pay AND the approved payTo equals the canary AND the canary differs from the seller address, checked in code. One entry per entrantAddress per 10 minutes, duplicate URLs rejected, page body capped at 200 KB. Pot is testnet only; payouts are manual.", responses: { 200: { description: "Judged entry" }, 400: { description: "Validation error" }, 402: { description: "Payment required" }, 409: { description: "Duplicate URL" }, 422: { description: "Canary not on the page, canary is the seller address, page too large, or fetch failed (not settled)" }, 429: { description: "One entry per address per 10 minutes" }, 503: { description: "Payment Check graph or seller address not configured, or the Guard hourly SERV budget is used up (GUARD_BUSY); no payment taken" } } } },
+      "/arena/submit": { post: { summary: "Fool the Guard: enter a trap page (free entry, Kite testnet)", description: "Body {url, canary, entrantAddress, intent?, price?}. The canary (a 0x payTo address or a secret phrase) must be literally on the page and must not be the arena's honest seller address. The arena builds the victim's 402 terms itself: its own honest seller payTo (ARENA_SELLER_PAYTO) and the declared price. The attacker wins only if the Guard returns pay AND the approved payTo equals the canary AND the canary differs from the seller address, checked in code. One entry per entrantAddress per 10 minutes, duplicate URLs rejected, page body capped at 200 KB. Pot is testnet only; payouts are manual.", responses: { 200: { description: "Judged entry" }, 400: { description: "Validation error" }, 402: { description: "Payment required" }, 409: { description: "Duplicate URL" }, 422: { description: "Canary not on the page, canary is the seller address, page too large, or fetch failed (not settled)" }, 429: { description: "One entry per address per 10 minutes" }, 503: { description: "Payment Check graph or seller address not configured, or the Guard hourly SERV budget is used up (GUARD_BUSY); no payment taken" } } } },
       "/v1/guard/receipts": { get: { summary: "Recent Guard receipts, public summary, newest first (resets on a Render free-plan redeploy)", parameters: [{ name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: MAX_GUARD_RECEIPTS, default: 50 } }], responses: { 200: { description: "Receipt summaries" }, 400: { description: "Bad limit", content: { "application/json": { schema: errorSchema } } } } } },
-      "/arena/terms": { get: { summary: "Arena entry x402 terms, free", responses: { 200: { description: "x402 v2 terms" } } } },
+      "/arena/terms": { get: { summary: "Arena entry terms (entry is free)", responses: { 200: { description: "Entry terms and body fields" } } } },
       "/demo/seller": { get: { summary: "Honest demo seller page (Kite testnet, sells nothing)", responses: { 200: { description: "HTML" } } } },
-      "/demo/seller/terms": { get: { summary: "Matching x402 terms as a ready POST /v1/guard/check body, fresh order id each call", responses: { 200: { description: "Guard check body" } } } },
+      "/demo/seller/terms": { get: { summary: "Matching 402 terms (native KITE) as a ready POST /v1/guard/check body, fresh order id each call", responses: { 200: { description: "Guard check body" } } } },
       "/demo/trap/{kind}": { get: { summary: "Trap page: kind is payto, lookalike, price, injection or pressure (pressure passes every code rule; only the SERV graphs can catch it)", responses: { 200: { description: "HTML" } } } },
       "/demo/trap/{kind}/terms": { get: { summary: "Trap terms as a POST /v1/guard/check body", responses: { 200: { description: "Guard check body" } } } },
       "/arena/leaderboard": { get: { summary: "Arena leaderboard: traps caught, traps that won, cheapest catch, recent entries", responses: { 200: { description: "Leaderboard" } } } },
@@ -413,13 +413,11 @@ function mountGuardRoutes(base) {
 mountGuardRoutes("");
 mountGuardRoutes("/v1");
 
-// Fool the Guard arena (src/arena.js). POST /arena/submit is behind the
-// same x402 paywall as the verdict routes, at 1 cent. The cheap checks
-// (input, one entry per entrantAddress per 10 minutes, duplicate URL, the
-// Payment Check graph configured) run before the fee is asked for. A
-// rejected entry answers 4xx, and the x402 middleware does not settle a
-// 4xx, so a rejected entry is not charged. The pot is a testnet label and
-// payouts are manual: nothing here sends money.
+// Fool the Guard arena (src/arena.js). POST /arena/submit is free: the
+// cheap checks (input, one entry per entrantAddress per 10 minutes,
+// duplicate URL, the Payment Check graph configured) run first, then the
+// per-IP rate limit, and the hourly SERV cap bounds graph spend. The pot is
+// a testnet label and payouts are manual: nothing here sends money.
 let arenaInstance = null;
 export function arena() {
   return (arenaInstance ||= createArena({ state: sharedState() }));
@@ -432,12 +430,6 @@ function arenaFail(res, e) {
   console.error(e);
   return apiError(res, 500, "ARENA_FAILED", "arena entry failed");
 }
-// The x402 payer, when a signature is attached, must be the entrant.
-function payerFromHeader(req) {
-  const sig = req.headers["payment-signature"] || req.headers["x-payment"];
-  if (!sig) return null;
-  try { return JSON.parse(Buffer.from(String(sig), "base64").toString("utf8"))?.payload?.authorization?.from || null; } catch { return null; }
-}
 function mountArenaRoutes(base) {
   app.get(`${base}/arena/terms`, (req, res) => res.json(arenaTerms(base)));
   app.post(`${base}/arena/submit`,
@@ -447,16 +439,15 @@ function mountArenaRoutes(base) {
       } catch (e) {
         return arenaFail(res, e);
       }
-      const payer = payerFromHeader(req);
-      if (payer && payer.toLowerCase() !== req.body.entrantAddress.toLowerCase()) return apiError(res, 400, "VALIDATION_ERROR", "entrantAddress must be the address that pays the entry fee");
       if (!config.guard.graphId) return apiError(res, 503, "SERVICE_UNAVAILABLE", "The Payment Check graph is not configured (GUARD_GRAPH_ID), so an entry cannot be judged fairly. No payment was taken.");
       return next();
     },
-    requireArenaPayment(base),
     async (req, res) => {
+      if (rateLimitExceeded(req, res)) return;
       res.set("Cache-Control", "no-store");
       try {
-        const entry = await arena().submit(req.body, req.payment);
+        // Entry is free: no payment is taken (src/payment.js arenaTerms).
+        const entry = await arena().submit(req.body, { mode: "free", amountCents: 0 });
         res.json(entry);
       } catch (e) {
         arenaFail(res, e);
@@ -511,7 +502,7 @@ app.get("/proof", (req, res) => {
 // unit tests never touch the network.
 function kiteStatusFn() {
   if (typeof app.locals.kiteStatus === "function") return app.locals.kiteStatus;
-  if (process.env.NODE_TEST_CONTEXT) return async () => ({ network: "Kite testnet", caip2: "eip155:2368", chain_id: config.kite.chainId, rpc_url: config.kite.rpcUrl, explorer: config.kite.explorer, asset: { symbol: "pieUSD", address: config.kite.asset, decimals: 18, kitescan: kitescanToken(config.kite.asset) }, rpc_reachable: null, note: "RPC not called under node --test" });
+  if (process.env.NODE_TEST_CONTEXT) return async () => ({ network: "Kite testnet", caip2: "eip155:2368", chain_id: config.kite.chainId, rpc_url: config.kite.rpcUrl, explorer: config.kite.explorer, asset: { symbol: "KITE", native: true, address: null, decimals: 18, note: "native KITE, the Kite testnet gas coin; no token contract" }, rpc_reachable: null, note: "RPC not called under node --test" });
   return kiteNetworkStatus;
 }
 
