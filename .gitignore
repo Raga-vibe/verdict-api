@@ -5,3 +5,6 @@ cloudflared-windows-amd64.exe
 
 .kite-passport/
 .agents/
+
+data/*.json
+data/*.tmp
