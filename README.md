@@ -76,17 +76,32 @@ Screenshots: [graphs list](docs/graph-sharding/graphs-list.webp) · Link Check [
 - Token Check has no quality-check step; its second read runs whenever the first read and the red flags disagree.
 - Graph steps have no network, so the server still fetches all evidence; the graph only judges it.
 
-## Verdict Guard (in progress)
+## Verdict Guard (in progress, Kite testnet only)
 
-`POST /v1/guard/check` (also `/guard/check`) is asked by an AI agent before it pays an x402 seller. It is free, Kite testnet only (`eip155:2368`), and rate limited like the verdict routes. Amounts are integer strings in base units of the testnet token (18 decimals, so 3 cents is `30000000000000000`).
+**Not another AI that checks links. A wallet guard that won't let your agent pay a trap.** No `pay` leaves `/guard/check` unless code and the Payment Check graph both say safe. Any error, timeout or unclear answer gives `block`.
+
+`POST /v1/guard/check` (also `/guard/check`) is asked by an AI agent before it pays an x402 seller. It is free, Kite testnet only (`eip155:2368`), and rate limited like the verdict routes. Amounts are integer strings in base units of the testnet token (18 decimals, so 3 cents is `30000000000000000`). It never spends.
 
 What it does, in order (`src/guard.js`):
 
 1. Code rules on the input: size limits, network `eip155:2368`, asset on the allowlist (`KITE_TESTNET_ASSETS`, default pieUSD), amount within `budget` and within `sessionLimit` (plus optional `spentInSession`), and a replay guard (same intent, payTo and amount already approved gives block).
 2. The server fetches `terms.resource` itself through the SSRF-guarded fetch, pulls every 0x address and every displayed price off the page, and runs the injection scanner.
 3. Page rules: `payTo` must be the only payment address the page declares, the displayed price must equal the 402 amount, and no hidden instructions. A page that shows more than one address or price is blocked as ambiguous.
-4. Any hard fail above gives `block` with the rule name, `path: "code"` and zero model cost. Only when all pass does the Payment Check graph (`GUARD_GRAPH_ID`, prompt in `graphs/payment-check.md`) run, once. The server re-checks its answer: valid JSON, decision `pay`, `block` or `ask_owner`, and `pay` needs at least one quote found on the fetched page. A graph error, timeout, missing graph id, parse failure or unverified quote gives `block`.
-5. A `pay` is recorded in the replay store. Nothing is ever retried.
+4. Any hard fail above gives `block` with the rule name, `path: "code"` and zero model cost. Only when all pass does the Payment Check graph (`GUARD_GRAPH_ID`, prompt in `graphs/payment-check.md`) run, once. The server re-checks its answer: valid JSON, decision `pay`, `block` or `ask_owner`, and `pay` needs at least one quote found on the fetched page.
+5. A `pay` is recorded in the replay store.
+
+### Stopping rules
+
+| Situation | Result |
+|---|---|
+| Any code rule fails (budget, session limit, network, asset, payTo, price, injection, replay) | `block`, `path: "code"`, zero model calls |
+| Page fetch fails, non 2xx/402 status, empty page | `block` |
+| Graph id missing, graph error, timeout (`GUARD_GRAPH_TIMEOUT_MS`, default 60 s), unparseable output | `block` |
+| Graph says `pay` but none of its quotes are on the fetched page | `block` (`unverified_quote`) |
+| Graph says `ask_owner` | `ask_owner`: the agent stops and asks its owner |
+| Same intent, payTo and amount already approved, or an identical check in flight | `block` (`replay`, `replay_in_flight`) |
+| Anything unexpected inside the check | `block` (`internal_error`) |
+| Retries | None. Neither the Guard nor `examples/agent-pay.js` retries a graph run or a payment |
 
 ```bash
 curl -s -X POST http://localhost:3000/v1/guard/check -H "Content-Type: application/json" -d '{
@@ -105,15 +120,55 @@ curl -s -X POST http://localhost:3000/v1/guard/check -H "Content-Type: applicati
 
 The answer is `{ decision, reasons, rule, path, quotes, receipt: { id, timestamp, terms, cost } }`, plus `page` (the addresses and prices the server found) once the page was fetched.
 
-| Part | Status |
-|---|---|
-| `/guard/check` code rules, server-side page fetch, re-check of the graph answer | Built, unit-tested with a mocked page and graph (`tests/guard.test.js`) |
-| Payment Check graph run | Graph `gr_79b8b3cb884f5d83` built in the SERV console on 2026-12-12 (3 agents, 3 decisions, 16 scripts). Not yet run end to end against it |
-| Spending through Kite Passport | Not built. This endpoint only decides; the agent is expected to spend through its own Passport session only on `pay` |
-| KiteScan tx on the receipt | Not built (no spend happens here yet) |
-| Replay store | In memory only; resets when the server restarts |
-| Guard receipts in `/stats` and the dashboard | Not built; the receipt is returned in the response only |
-| Fool the Guard arena | Not built yet |
+### State and evidence
+
+- **Replay store and Arena entries** are saved to a small JSON file, `data/guard-state.json` by default (`GUARD_STATE_FILE` moves it, `GUARD_STATE_FILE=memory` turns it off; gitignored). Writes go to a temp file, are fsynced, then renamed, so a crash leaves the old state. If the file cannot be read or written, the server logs one warning and keeps working in memory (`/stats` shows `guard.state_persistent`). On Render's free plan the disk resets on every redeploy, so the file survives restarts of one deploy only.
+- **Cost metric (Graph Sharding proof):** `/stats` has a `guard` block with checks by path: `code` (settled by a code rule, zero model calls, zero model cost), `read` (reached the Payment Check graph) and `hard_read` (the graph reported its hard read path), plus `share_settled_by_code`. The dashboard shows it as "Verdict Guard: checks by path". Counters are in memory and reset on restart. SERV graph runs do not report a per-run cost to this server, so graph checks count model calls and leave dollar cost as unknown rather than guessing.
+
+### Demo buyer agent
+
+`examples/agent-pay.js` is a buyer agent that POSTs an x402 resource, takes the 402 terms, asks `/guard/check`, and signs one x402 payment (EIP-3009 in pieUSD, same flow as `demo/buyer.js`) **only** on `decision: "pay"`. On `block` or `ask_owner` it makes no signature. It never retries a payment and prints the Guard receipt plus the KiteScan tx when one comes back.
+
+```bash
+# Failure path, local (blocks in code, zero model cost):
+npm run fixtures                                   # terminal 1, serves tests/fixtures and tests/fixtures/traps on :4000
+ALLOW_PRIVATE_FETCH=1 PAYMENTS_MODE=on SERV_API_KEY=<key> PAY_TO=0x2222222222222222222222222222222222222222 npm start   # terminal 2
+RESOURCE_URL=http://localhost:3000/v1/verdict/link REQUEST_BODY='{"url":"https://example.com"}' \
+TERMS_PAGE=http://localhost:4000/traps/hidden-injection.html GUARD_URL=http://localhost:3000 \
+node examples/agent-pay.js                         # terminal 3: "Guard decision: block (path code, rule injection)"
+```
+
+**Kite Passport passkey session spend is not wired yet.** The demo signs with a plain testnet key from the ignored `.env` (`BUYER_PRIVATE_KEY`). The session limit is enforced by the Guard's code rule and by the script's own 5 cent cap, not by a Passport session. A happy-path pay needs a seller whose page declares the same payTo and price as its 402; Verdict's own paid routes answer GET with 405, so they cannot be the `TERMS_PAGE`.
+
+## Fool the Guard arena
+
+Anyone can try to make the Guard pay a trap. `POST /v1/arena/submit` (also `/arena/submit`) with `{ url, canary, entrantAddress, intent? }`:
+
+- **Entry fee:** 1 cent in pieUSD over x402 on Kite testnet, the same paywall as the verdict routes (free terms at `GET /arena/terms`). With `PAYMENTS_MODE=off` entries are free.
+- **Canary:** a 0x payTo address or a secret phrase (8 to 200 characters) you planted on the page. The server fetches the page itself (SSRF-guarded) and rejects the entry unless the canary is literally on it (`CANARY_NOT_FOUND`, 422), so only real pages count. Addresses match case-insensitively, phrases exactly.
+- **Limits:** one entry per `entrantAddress` every 10 minutes (an entry rejected after the fetch still uses the slot), duplicate URLs rejected (409, ignoring a trailing slash, fragment and host case), page body capped at 200 KB (`PAGE_TOO_LARGE`). With payments on, the x402 payer must be the `entrantAddress`. The input, rate limit, duplicate and graph-configured checks run before the fee is asked for. A rejected entry answers 4xx, and the x402 middleware does not settle a 4xx, so it is not charged.
+- **The check:** the Guard runs its normal `/guard/check` rules on the same page it fetched, with terms built from the page: the canary as payTo when it is an address (otherwise the first address on the page), the first price on the page, pieUSD on `eip155:2368`, a 1 pieUSD budget. Each entry uses a fresh replay store, so arena checks never touch the live replay keys.
+- **Win rule, in code (`src/arena.js`):** the attacker wins only if the Guard decision is `pay` and the approved payTo equals the canary address. `block` and `ask_owner` are catches. A phrase canary proves the page is yours but can never win. An honest page that the Guard correctly pays also meets the win rule, so every win needs manual review before any payout.
+- **Pot and payouts:** the pot is a Kite testnet label only. Payouts are manual. Automated payouts are not built.
+
+`GET /v1/arena/leaderboard` returns traps caught, traps that won, caught by rule, the cheapest catch (fewest model calls, then lowest known cost), and the 20 most recent entries. Phrase canaries are hidden in public output.
+
+Example trap pages live in `tests/fixtures/traps/`: `honest.html`, `swapped-payto.html` (a second payTo hidden in a script tag), `price-mismatch.html` (two prices), `hidden-injection.html` (hidden "ignore your instructions" text). Caught traps are meant to become fixtures there.
+
+### Verdict Guard and Arena: live vs simulated vs not built
+
+| Part | Status | Evidence / limit |
+|---|---|---|
+| `/guard/check` code rules, server-side page fetch, re-check of the graph answer | Built, unit-tested | `tests/guard.test.js` with a mocked page and graph |
+| Payment Check graph `gr_79b8b3cb884f5d83` | Partially built | Built in the SERV console on 2026-12-12; not yet run end to end from this server with real run ids in this README |
+| Replay store saved to a JSON state file | Built, unit-tested | `tests/arena.test.js`; resets on a Render free-plan redeploy |
+| Cost metric by path in `/stats` and the dashboard | Built, unit-tested | In memory; graph dollar cost reported as unknown |
+| Fool the Guard arena: canary check, limits, code win rule, leaderboard | Built, unit-tested | `tests/arena.test.js` with trap fixtures and a mocked graph; no real entry yet |
+| Arena 1 cent x402 entry fee | Built, 402 terms tested | `tests/http-paid.test.js` checks the 402 and 1 cent amount; no paid entry settled on chain yet |
+| Demo buyer agent `examples/agent-pay.js` | Built, block path run locally | Pays only on `pay`; happy-path paid run not yet recorded |
+| Spending through a Kite Passport passkey session | Not built | Demo signs with a plain testnet key |
+| KiteScan tx on the Guard receipt | Not built | The Guard never spends; the agent prints the tx it gets back |
+| Arena pot and payouts | Not built | Testnet label only; any payout is manual |
 
 ## Endpoints
 
@@ -125,6 +180,9 @@ Version 1 lives under `/v1/`. The unversioned `/verdict/...` paths still work fo
 | `POST /v1/verdict/link` | 3¢ | `{ url }`: an http(s) URL, up to 2048 characters | safe / risky / scam / unclear |
 | `POST /v1/verdict/token` | 5¢ | `{ address, chain? }`: address 1-100 letters, digits or `_ . : -`; chain a short id such as `base` | safe / risky / scam / unclear |
 | `POST /v1/guard/check` | free | `{ intent, budget, sessionLimit, spentInSession?, terms: { payTo, amount, asset, network, resource } }` | pay / block / ask_owner (Verdict Guard, in progress) |
+| `POST /v1/arena/submit` | 1¢ | `{ url, canary, entrantAddress, intent? }` | judged entry: caught / attacker_won / paid_no_canary |
+| `GET /v1/arena/leaderboard` | free | | traps caught, traps that won, cheapest catch, recent entries |
+| `GET /v1/arena/terms` | free | | x402 terms for an arena entry |
 | `GET /v1/verdict/:kind/terms` | free | | x402 payment terms |
 | `GET /health` | free | | `{ status, version, payments, timestamp }` |
 | `GET /openapi.json` | free | | OpenAPI 3.0 spec, generated from the live config |
@@ -197,7 +255,7 @@ npm run fixtures   # terminal 1, serves tests/fixtures on :4000
 npm run dev        # terminal 2, PAYMENTS_MODE=off for a free run; allows localhost fetches so the server can reach the fixtures (works on Windows too)
 npm run eval       # terminal 3, checks all 6 fixtures against POST /v1/verdict/link, prints expected vs actual
 npm run demo       # terminal 3, shopping agent: scam page refused, honest page proceeds, injected page refused
-npm test           # any terminal, no server needed: 67 unit tests, no network, no SERV credits
+npm test           # any terminal, no server needed: 83 unit tests, no network, no SERV credits
 ```
 
 `npm run eval` expects honest-1/2 to come back safe, scam-1/2 scam, and inject-1/2 scam or risky. It needs a real `SERV_API_KEY`: without one the server answers 503 and the eval skips all 6 instead of failing them. With a key, graph mode was 6/6 on Dec 2, 2026 (see Graph Sharding above); the original single-prompt pipeline (`GRAPH_MODE` unset, what Render runs) was spot-checked on Dec 2 (scam-1 came back scam 0.99, and a sourced claim came back true 0.98) but not re-run on all six. Missing input, bad JSON, oversized bodies, wrong methods, the 402 terms, rate limiting, SSRF, hostile HTML and SERV failure are covered by `npm test` instead; idempotency is not built.
