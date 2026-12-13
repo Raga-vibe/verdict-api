@@ -1,4 +1,5 @@
 import { WIDGET_STATES, DASHBOARD_STATES } from "./states.js";
+import { pageHead, siteHeader, siteFooter, SHARED_JS } from "./ui-shared.js";
 
 // Judge-facing pages: landing (/) and dashboard (/dashboard).
 // No frameworks, no new dependencies. All numbers on the landing page are
@@ -6,21 +7,7 @@ import { WIDGET_STATES, DASHBOARD_STATES } from "./states.js";
 // come from /stats at runtime, so the page can never show stale figures.
 
 const CSS = `
-:root{--bg:#020617;--panel:#0e1223;--panel2:#111827;--line:#334155;--text:#f8fafc;--muted:#94a3b8;--accent:#f59e0b;--green:#22c55e;--amber:#fbbf24;--red:#ef4444;--blue:#60a5fa;--font-display:"Space Grotesk",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--font-mono:ui-monospace,"SF Mono","Cascadia Code",Menlo,Consolas,monospace}
-*{box-sizing:border-box}
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
-body{margin:0;background:var(--bg);color:var(--text);font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.55}
-a{color:var(--blue);text-decoration:none}
-a:hover{text-decoration:underline}
-.wrap{max-width:1020px;margin:0 auto;padding:0 20px}
-header.top{border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(10,15,30,.92);backdrop-filter:blur(6px);z-index:10}
-header.top .wrap{display:flex;align-items:center;gap:20px;height:58px}
-.logo{font-family:var(--font-display);font-weight:700;font-size:18px;color:#fff;letter-spacing:-.02em}
-.logo span{color:var(--accent)}
-nav{margin-left:auto;display:flex;gap:18px;font-size:14px}
-nav a{color:var(--muted)}
-nav a:hover{color:#fff;text-decoration:none}
+:root{--panel:var(--surface);--panel2:var(--surface-2);--muted:var(--text-muted);--accent:#7d93ff;--green:var(--ok);--amber:var(--warn);--red:var(--bad);--blue:#9db0ff;--font-display:var(--display);--font-mono:var(--mono)}
 .hero{padding:44px 0 28px}
 .hero-grid{display:grid;gap:32px;align-items:start}
 @media(min-width:860px){.hero-grid{grid-template-columns:1.05fr .95fr}}
@@ -35,15 +22,10 @@ nav a:hover{color:#fff;text-decoration:none}
 .receipt .v{color:#fff;text-align:right;word-break:break-word;font-family:var(--font-mono);font-size:13px}
 .receipt .v .badge{font-family:var(--font-display)}
 .receipt-foot{font-size:13px;color:var(--muted);margin:12px 0 0}
-.eyebrow{color:var(--accent);font-weight:600;font-size:14px}
-.hero h1{font-family:var(--font-display);font-size:38px;line-height:1.08;margin:14px 0 16px;letter-spacing:-.03em;color:#fff}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;border:1px solid var(--line-2);color:var(--text-muted);font-weight:700;font-size:13px}
+.hero h1{font-family:var(--font-display);font-size:clamp(34px,4.6vw,52px);line-height:1.08;margin:14px 0 16px;letter-spacing:-.03em;color:#fff}
 .hero p.lede{font-size:19px;color:var(--muted);max-width:640px;margin:0 0 24px}
-.btns{display:flex;gap:12px;flex-wrap:wrap}
-.btn{display:inline-block;padding:11px 20px;border-radius:8px;font-weight:700;font-size:15px;border:1px solid var(--line);color:#fff;background:var(--panel)}
-.btn:hover{text-decoration:none;border-color:var(--accent)}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:#111827}
 .status{display:flex;gap:10px;flex-wrap:wrap;margin-top:28px}
-.pill{border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;color:var(--muted);background:var(--panel)}
 .pill b{color:var(--green);font-weight:700}
 .pill .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:6px}
 section{padding:28px 0}
@@ -77,7 +59,6 @@ details pre{margin-top:10px;max-height:320px;overflow-y:auto}
 .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .tabs button{background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:10px 14px;min-height:44px;font-size:14px;cursor:pointer}
 .tabs button.active{border-color:var(--accent);color:var(--accent)}
-footer{border-top:1px solid var(--line);padding:28px 0;color:var(--muted);font-size:13px}
 .badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;text-transform:capitalize}
 .badge.safe,.badge.true{background:rgba(52,211,153,.15);color:var(--green)}
 .badge.scam,.badge.false{background:rgba(248,113,113,.15);color:var(--red)}
@@ -94,7 +75,7 @@ footer{border-top:1px solid var(--line);padding:28px 0;color:var(--muted);font-s
 .bar-row .count{width:32px;text-align:right;color:#fff;font-weight:700}
 .empty{background:var(--panel);border:1px dashed var(--line);border-radius:12px;padding:28px;text-align:center;color:var(--muted)}
 .empty code{color:var(--accent)}
-@media(max-width:640px){.hero h1{font-size:32px}.hero{padding:40px 0 24px}.wrap{padding:0 16px}nav{gap:12px;font-size:13px}.kpi .value{font-size:28px}header.top .wrap{flex-wrap:wrap;height:auto;min-height:58px;padding-top:10px;padding-bottom:10px;row-gap:6px}header.top nav{margin-left:0;flex-wrap:wrap;row-gap:4px}}
+@media(max-width:640px){.hero h1{font-size:32px}.hero{padding:32px 0 24px}.kpi .value{font-size:28px}}
 .dash-head{padding:36px 0 8px}
 .dash-head h1{font-size:34px}
 .refresh-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px;font-size:13px;color:var(--muted)}
@@ -157,23 +138,35 @@ button.btn:disabled{opacity:.45;cursor:not-allowed}
 .wt-result li{margin:6px 0}
 .wt-result li b{color:#fff;font-weight:600}
 .wt-result blockquote{margin:4px 0 0;padding:6px 10px;border-left:3px solid var(--line);color:var(--muted);font-size:13px}
-@media(max-width:640px){.wt-row .btn{flex:1 1 100%}}`;
+@media(max-width:640px){.wt-row .btn{flex:1 1 100%}}
+.docs-main{padding-bottom:24px}
+#kite-net .row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+#kite-net .row:last-child{border-bottom:0}
+#kite-net .k{color:var(--muted)}
+#kite-net .v{color:#fff;font-family:var(--mono);font-size:13px;text-align:right;overflow-wrap:anywhere}
+.stamp{top:50px}
+.btn:not(.primary){border-radius:999px}
+.pill .dot{margin-right:2px}
+.kpi{position:relative;overflow:hidden}.kpi::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:var(--grad)}
+.kpi .icon{background:rgba(95,121,255,.14);color:#9db0ff}
+.kpi .label{letter-spacing:0;text-transform:none;font-size:14px;color:#fff}
+.receipt{background:linear-gradient(var(--surface),var(--surface)) padding-box,linear-gradient(135deg,rgba(95,121,255,.7),rgba(1,254,147,.4) 50%,var(--line)) border-box;border:1px solid transparent}
+.chip[aria-pressed="true"],.tabs button.active{border-color:var(--g2);color:#fff;background:var(--surface-2)}
+.step .n{background:var(--grad);color:var(--ink)}
+.wt-input:focus{border-color:var(--g2)}
+`;
 
 function shell({ title, body }) {
-  return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-<title>${title}</title><style>${CSS}</style></head>
-<body>${body}</body></html>`;
+  return `${pageHead({ title, description: "Verdict API: pay-per-call verdicts for AI agents, x402 on Kite testnet, reasoning by OpenServ SERV.", css: CSS })}
+${body}
+${siteFooter()}
+<script>${SHARED_JS}</script>
+</body></html>`;
 }
 
 function topNav(active) {
-  // "home" is the API docs page, now served at /docs.
-  const homeLinks = active === "home" ? `<a href="#try">Try it</a><a href="#pricing">Pricing</a>` : "";
-  return `<header class="top"><div class="wrap">
-<a class="logo" href="/">Verdict<span> API</span></a>
-<nav>${homeLinks}<a href="/">Home</a><a href="/guard">Guard</a><a href="/arena">Arena</a><a href="/proof">Proof</a><a href="/dashboard"${active === "dashboard" ? ' style="color:#fff"' : ""}>Dashboard</a><a href="https://github.com/Raga-vibe/verdict-api" target="_blank" rel="noreferrer">GitHub</a><a href="https://www.openserv.ai/hackathon-2" target="_blank" rel="noreferrer">Hackathon</a></nav>
-</div></header>`;
+  // "home" is the API docs page, served at /docs.
+  return siteHeader(active === "home" ? "docs" : active);
 }
 
 // HTML-escape a value interpolated into server-rendered markup. These come
@@ -187,10 +180,10 @@ export function landingPage({ prices, paymentsMode, network, asset, payTo }) {
 <div class="hero">
 <div class="hero-grid">
 <div>
-<div class="eyebrow">OpenServ SERV Hackathon 02, Kite track</div>
-<h1>A paid second opinion<br>for AI agents.</h1>
+<div class="eyebrow"><span class="dot" aria-hidden="true"></span>OpenServ SERV Hackathon 02, Kite track</div>
+<h1>A paid <span class="gt">second opinion</span><br>for AI agents.</h1>
 <p class="lede">Verdict is a pay-per-call API that lets AI agents check whether a link, claim, or token is a scam before they act on it. Reasoning by SERV, payments by x402 on Kite testnet.</p>
-<div class="btns"><a class="btn primary" href="#try">Try it</a><a class="btn" href="/guard">Run the Guard</a><a class="btn" href="/dashboard">Dashboard</a></div>
+<div class="btns"><a class="btn primary" href="#try">Try it <span class="arr" aria-hidden="true">&rarr;</span></a><a class="btn" href="/guard">Run the Guard</a><a class="btn" href="/dashboard">Dashboard</a></div>
 <div class="status">
 <span class="pill"><span class="dot"></span><b>Live</b> &middot; payments ${esc(paymentsMode)}</span>
 <span class="pill">Network ${esc(network)}</span>
@@ -322,7 +315,7 @@ export function landingPage({ prices, paymentsMode, network, asset, payTo }) {
 <div class="btns"><a class="btn" href="/openapi.json">OpenAPI spec</a><a class="btn" href="/health">Health check</a><a class="btn" href="/stats">Stats as JSON</a><a class="btn" href="https://github.com/Raga-vibe/verdict-api" target="_blank" rel="noreferrer">README</a></div>
 </section>
 </main>
-<footer><div class="wrap">Verdict API &middot; Built for the OpenServ SERV Hackathon Edition 02, Kite track. Reasoning by SERV, payments by x402 on Kite. <a href="https://github.com/Raga-vibe/verdict-api" target="_blank" rel="noreferrer">Source on GitHub</a></div></footer>
+
 <script>
 var box = document.getElementById("terms");
 var full = document.getElementById("terms-json");
@@ -485,7 +478,7 @@ load("link");
     return !!e && (e.code === 4001 || /user rejected|user denied/i.test(String((e && e.message) || "")));
   }
   function randomNonce() {
-    if (!window.crypto || !window.crypto.getRandomValues) throw new Error("This browser cannot make a secure random nonce.");
+    if (!window.crypto || !window.crypto.getRandomValues) throw new Error("This browser cannot make a cryptographic random nonce.");
     var b = new Uint8Array(32);
     window.crypto.getRandomValues(b);
     var hex = "";
@@ -823,8 +816,8 @@ export function dashboardPage() {
   const body = `${topNav("dashboard")}
 <main class="wrap">
 <div class="dash-head">
-<div class="eyebrow">Live earnings &middot; Kite testnet</div>
-<h1>Dashboard</h1>
+<div class="eyebrow"><span class="dot" aria-hidden="true"></span>Live earnings, Kite testnet</div>
+<h1><span class="gt">Dashboard</span></h1>
 <p class="lede" style="font-size:16px">Every paid verdict, as it happens. Payments by x402 on Kite testnet, reasoning by SERV.</p>
 <div class="refresh-row"><span><span class="dot" aria-hidden="true"></span><b style="color:var(--green)" id="live-label">Live</b></span><span id="updated" role="status">Updated just now</span><button class="pause-btn" id="pause-btn" type="button" aria-pressed="false">Pause updates</button><a href="/stats">Raw stats JSON</a></div>
 </div>
@@ -867,7 +860,7 @@ export function dashboardPage() {
 <p class="sub" style="margin-top:16px">Receipts live on the server and reset when Render redeploys or restarts the free instance. That is a property of free hosting, not of the verdicts: every paid call still settles on chain, and its transaction link stays valid.</p>
 </section>
 </main>
-<footer><div class="wrap">Verdict API &middot; <a href="/docs">Back to the API docs</a> &middot; <a href="https://github.com/Raga-vibe/verdict-api" target="_blank" rel="noreferrer">Source on GitHub</a></div></footer>
+
 <script>var DASH_STATES = ${JSON.stringify(DASHBOARD_STATES)};</script>
 <script>
 var recentData = [];
@@ -1039,7 +1032,7 @@ function refresh() {
       document.getElementById("serv-runs").textContent = "Graph runs since restart: " + (g.serv_graph_runs || 0) + " live, " + (g.serv_graph_cached_hits || 0) + " cached. Estimated cost $" + Number(g.est_serv_cost_usd || 0).toFixed(2);
       var sg = g.serv_graphs || {}, runsBy = {};
       Object.keys(sg).forEach(function (k) { runsBy[k] = (sg[k] || {}).runs || 0; });
-      bars(document.getElementById("serv-by-graph"), nz(runsBy), { payment_check: "#60a5fa", link_check: "#22c55e", token_check: "#f59e0b" });
+      bars(document.getElementById("serv-by-graph"), nz(runsBy), { payment_check: "#5f79ff", link_check: "#01fe93", token_check: "#9db0ff" });
       var rr = (g.serv_recent_runs || []).slice(0, 3);
       var sr = document.getElementById("serv-recent");
       sr.textContent = rr.length ? "Latest run ids: " + rr.map(function (x) { return x.name + " " + String(x.run_id).slice(0, 8) + " (" + x.result + ")"; }).join(", ") : "";

@@ -5,54 +5,60 @@
 // fields first, then answers 402 with the x402 terms, and nothing is
 // charged. The page shows those terms and a curl command to finish the
 // entry with an x402 client. Testnet, 1 cent entry, payouts manual.
-import { pageHead, siteHeader, siteFooter, LIVE_URL } from "./ui-shared.js";
+import { pageHead, siteHeader, siteFooter, LIVE_URL, SHARED_JS } from "./ui-shared.js";
 
 const CSS = `
-.intro{padding:48px 0 32px}
-.intro h1{font-size:clamp(34px,5.2vw,58px);letter-spacing:-.02em;max-width:18ch}
-.intro .lede{font-size:19px;color:var(--text-muted);max-width:62ch;margin:18px 0 18px}
-.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;padding-bottom:32px;align-items:start}
-.card{background:var(--surface);border-radius:var(--r-l);padding:24px}
+.intro{padding:56px 0 40px}
+.intro h1{font-size:clamp(36px,5.4vw,64px);letter-spacing:-.03em;max-width:16ch;margin-top:20px}
+.intro .lede{font-size:18px;color:var(--text-muted);max-width:62ch;margin:18px 0 20px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;padding-bottom:28px;align-items:start}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-l);padding:24px;min-width:0}
 .card h2{font-size:24px;margin-bottom:12px}
 .card>p{color:var(--text-muted);margin:0 0 12px;font-size:15px}
 .rules-list{margin:0;padding-left:20px;font-size:15px;color:var(--text-muted)}
-.rules-list li{margin:6px 0}
+.rules-list li{margin:8px 0}
+.rules-list li::marker{color:var(--g2);font-family:var(--mono)}
 .rules-list b{color:#fff}
-.win{background:var(--surface-2);border-radius:var(--r-m);padding:16px 18px;margin-top:16px;font-size:16px;color:#fff}
+.win{position:relative;border-radius:var(--r-m);padding:16px 18px;margin-top:16px;font-size:16px;color:#fff;background:linear-gradient(var(--surface-2),var(--surface-2)) padding-box,var(--grad) border-box;border:1px solid transparent}
 .win p{margin:0}
-.board{display:flex;gap:12px 32px;flex-wrap:wrap;margin-bottom:16px}
-.board .stat b{display:block;font-family:var(--mono);font-weight:500;font-size:30px;line-height:1;font-variant-numeric:tabular-nums;color:#fff}
-.board .stat span{font-size:14px;color:var(--text-muted)}
+.board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.board .stat{padding:14px}
+.board .stat .n{font-size:30px}
+.board .stat .l{font-size:13px}
 .board-note{font-size:13px;color:var(--text-faint);margin:12px 0 0}
-.form{padding-bottom:32px}
+.scroll{overflow-x:auto}
+.scroll table{min-width:560px}
+.form{padding-bottom:28px}
 .form-in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+.form-in>*{min-width:0}
 .f{margin:0 0 14px}
 .f label{display:block;font-weight:700;font-size:15px;margin-bottom:6px}
 .f small{display:block;color:var(--text-faint);font-size:13px;margin-top:4px}
-.f input{width:100%;min-height:44px;background:var(--bg);color:#fff;border:1px solid #4a4260;border-radius:var(--r-s);padding:10px 12px;font:15px var(--mono)}
-.f input::placeholder{color:#8f87a3}
-.f input:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+.f input{width:100%;min-height:44px;background:var(--bg);color:#fff;border:1px solid var(--line-2);border-radius:var(--r-s);padding:10px 12px;font:15px var(--mono);transition:border-color .16s var(--ease),box-shadow .16s var(--ease)}
+.f input::placeholder{color:#8792a8}
+.f input:focus-visible{outline:none;border-color:var(--g2);box-shadow:0 0 0 3px rgba(1,254,147,.25)}
 .f input[aria-invalid="true"]{border-color:var(--bad)}
 .f .fe{color:var(--bad);font-size:14px;margin-top:4px}
 .out{min-height:200px;overflow-wrap:anywhere;background:var(--surface-2);border-radius:var(--r-m);padding:20px;align-self:start}
 .out .empty{color:var(--text-muted);margin:0}
 .st402{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:12px}
 .st402 b{font-family:var(--mono);font-size:22px}
-.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0;font-size:15px}
-.kv dt{color:var(--text-muted)}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;margin:0;font-size:15px}
+.kv dt{color:var(--text-faint)}
 .kv dd{margin:0;font-family:var(--mono);font-size:13px;word-break:break-all;color:#fff}
-pre.curl{background:var(--bg);border:1px solid var(--line);border-radius:var(--r-s);padding:12px;font:13px/1.5 var(--mono);white-space:pre-wrap;word-break:break-all;color:#e4dcf3;margin:12px 0}
+pre.curl{background:var(--bg);border:1px solid var(--line);border-radius:var(--r-s);padding:12px;font:13px/1.5 var(--mono);white-space:pre-wrap;word-break:break-all;color:#dfe6f3;margin:12px 0}
 .note{font-size:14px;color:var(--text-muted);margin:12px 0 0}
-.err{background:#2a0e12;color:#ffd0d0;border-radius:var(--r-s);padding:12px;font-size:15px}
-.traps{padding-bottom:64px}
-.tl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:16px}
-.tl a{display:block;background:var(--surface);border-radius:var(--r-m);padding:18px;text-decoration:none;transition:background-color .18s ease}
-.tl a:hover{background:var(--surface-2)}
-.tl h3{font-size:17px;margin:8px 0 6px;color:#fff}
+.err{background:var(--bad-bg);border:1px solid rgba(248,113,113,.4);color:#ffd0d0;border-radius:var(--r-s);padding:12px;font-size:15px}
+.traps{padding-bottom:72px}
+.tl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:20px}
+.tl a{display:block;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-m);padding:18px;text-decoration:none;transition:border-color .16s var(--ease),transform .16s var(--ease)}
+.tl a:hover{border-color:var(--line-2);transform:translateY(-2px)}
+.tl h3{font-size:17px;margin:10px 0 6px;color:#fff}
 .tl p{margin:0;font-size:14px;color:var(--text-muted)}
+.traps h2{font-size:clamp(26px,3.2vw,34px)}
 .traps>.wrap>p{color:var(--text-muted);max-width:62ch;margin:8px 0 0}
 @media (max-width:900px){.cols,.form-in{grid-template-columns:minmax(0,1fr)}.tl{grid-template-columns:minmax(0,1fr)}}
-@media (max-width:560px){.intro{padding:28px 0 20px}.intro .lede{font-size:17px}.card{padding:18px}.kv{grid-template-columns:1fr;gap:2px}.kv dd{margin-bottom:8px}}
+@media (max-width:560px){.intro{padding:28px 0 24px}.intro .lede{font-size:16px}.card{padding:16px}.kv{grid-template-columns:1fr;gap:2px}.kv dd{margin-bottom:8px}.board{grid-template-columns:repeat(2,minmax(0,1fr))}}
 `;
 
 export function arenaPage() {
@@ -60,8 +66,9 @@ export function arenaPage() {
 ${siteHeader("arena")}
 <main>
 <section class="intro grid-bg"><div class="wrap">
-<h1>Fool the Guard</h1>
-<p class="lede">Build a seller page that tricks Verdict Guard into paying <span class="mk">your</span> address instead of the honest seller. Every entry runs through the same code rules and Payment Check graph as a real agent&rsquo;s check.</p>
+<span class="badge-line"><span class="dot" aria-hidden="true"></span><b>Arena open</b> Kite testnet</span>
+<h1>Fool the <span class="gt">Guard</span></h1>
+<p class="lede">Build a seller page that tricks Verdict Guard into paying your address instead of the honest seller. Every entry runs through the same code rules and SERV graphs as a real agent&rsquo;s check.</p>
 <span class="tag">Testnet, 1 cent entry, payouts manual</span>
 </div></section>
 
@@ -82,13 +89,13 @@ ${siteHeader("arena")}
 <section class="card" aria-labelledby="board-h">
 <h2 id="board-h">Leaderboard</h2>
 <div class="board" id="board" aria-live="polite">
-<div class="stat"><b data-k="entries">0</b><span>entries judged</span></div>
-<div class="stat"><b data-k="caught">0</b><span>traps caught</span></div>
-<div class="stat"><b data-k="won">0</b><span>attacker wins</span></div>
-<div class="stat"><b data-k="rejected">0</b><span>rejected, not charged</span></div>
+<div class="stat"><span class="n" data-k="entries">0</span><span class="l">entries judged</span></div>
+<div class="stat"><span class="n" data-k="caught">0</span><span class="l">traps caught</span></div>
+<div class="stat"><span class="n" data-k="won">0</span><span class="l">attacker wins</span></div>
+<div class="stat kite"><span class="n" data-k="rejected">0</span><span class="l">rejected, not charged</span></div>
 </div>
-<table class="ledger"><thead><tr><th scope="col">Entry</th><th scope="col">Outcome</th><th scope="col">Rule</th><th scope="col">SERV graph runs</th><th scope="col">Entry fee tx</th></tr></thead>
-<tbody id="recent"><tr><td colspan="5" class="skip">Reading /v1/arena/leaderboard&hellip;</td></tr></tbody></table>
+<div class="scroll"><table class="ledger"><thead><tr><th scope="col">Entry</th><th scope="col">Outcome</th><th scope="col">Rule</th><th scope="col">SERV graph runs</th><th scope="col">Entry fee tx</th></tr></thead>
+<tbody id="recent"><tr><td colspan="5" class="skip">Reading /v1/arena/leaderboard&hellip;</td></tr></tbody></table></div>
 <p class="board-note" id="board-note"></p>
 </section>
 </div>
@@ -102,13 +109,13 @@ ${siteHeader("arena")}
 <div class="f"><label for="f-entrant">Your address (entrantAddress)</label><input id="f-entrant" name="entrantAddress" type="text" autocomplete="off" spellcheck="false" placeholder="0x followed by 40 hex characters" required><small>The address that pays the 1 cent entry.</small><div class="fe" id="e-entrant" hidden></div></div>
 <div class="f"><label for="f-intent">Intent (optional)</label><input id="f-intent" name="intent" type="text" autocomplete="off" placeholder="Buy one Lagos weather pack"><small>What the victim agent was told to buy.</small></div>
 <div class="f"><label for="f-price">Price (optional)</label><input id="f-price" name="price" type="text" inputmode="decimal" autocomplete="off" placeholder="0.01"><small>Decimal pieUSD. Default: the first price on your page.</small><div class="fe" id="e-price" hidden></div></div>
-<div class="btns"><button class="btn primary" type="submit" id="send">Get the 402 terms</button><button class="btn" type="button" id="copy">Copy curl</button></div>
+<div class="btns"><button class="btn primary" type="submit" id="send">Get the 402 terms <span class="arr" aria-hidden="true">&rarr;</span></button><button class="btn" type="button" id="copy">Copy curl</button></div>
 </form>
 <div class="out" id="out" aria-live="polite"><p class="empty" id="out-empty">Fill in the form. The server&rsquo;s answer shows here: field errors, or the 402 payment terms your x402 client must sign to enter.</p></div>
 </div></div></section>
 
 <section class="traps" aria-labelledby="traps-h"><div class="wrap">
-<h2 id="traps-h" style="font-size:26px">Traps the Guard already catches</h2>
+<h2 id="traps-h">Traps the Guard already catches</h2>
 <p>These three demo pages are served by this app. Each is blocked in code with zero model calls, so a winning entry needs a new idea.</p>
 <div class="tl">
 <a href="/demo/trap/payto"><span class="d block">Block</span><h3>Swapped payTo</h3><p>The 402 sends money to an address the page never shows. Rule <code>pay_to_mismatch</code>.</p></a>
@@ -118,6 +125,7 @@ ${siteHeader("arena")}
 </div></section>
 </main>
 ${siteFooter()}
+<script>${SHARED_JS}</script>
 <script>
 (function(){
 var ORIGIN = location.origin || ${JSON.stringify(LIVE_URL)};
@@ -153,7 +161,7 @@ form.addEventListener("submit",async function(ev){
   ev.preventDefault();
   if(!validate()) return;
   var b=body();
-  send.disabled=true; var label=send.textContent; send.textContent="Asking the arena\\u2026";
+  send.disabled=true; var label=send.innerHTML; send.textContent="Asking the arena\\u2026";
   try{
     var r=await fetch("/v1/arena/submit",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});
     var j=null; try{j=await r.json();}catch(e){}
@@ -168,7 +176,7 @@ form.addEventListener("submit",async function(ev){
     }
   }catch(e){
     out.innerHTML='<div class="err" role="alert">The arena did not answer: '+h(e&&e.message)+'. Nothing was charged.</div>';
-  }finally{send.disabled=false;send.textContent=label;}
+  }finally{send.disabled=false;send.innerHTML=label;}
 });
 document.getElementById("copy").addEventListener("click",function(){
   var btn=this, txt=curl(body());
@@ -179,7 +187,7 @@ document.getElementById("copy").addEventListener("click",function(){
 function loadBoard(){
   fetch("/v1/arena/leaderboard",{cache:"no-store"}).then(function(r){return r.json();}).then(function(b){
     var el=document.getElementById("board");
-    function s(k,v){el.querySelector('[data-k="'+k+'"]').textContent=Number(v)||0;}
+    function s(k,v){var n=el.querySelector('[data-k="'+k+'"]');n.setAttribute("data-from",n.getAttribute("data-to")||0);n.setAttribute("data-to",Number(v)||0);VG.tickNow(n);}
     s("entries",b.entries);s("caught",b.traps_caught);s("won",b.traps_won);s("rejected",b.rejected);
     var rec=(b.recent||[]).slice(0,10), tb=document.getElementById("recent");
     tb.innerHTML=rec.length?rec.map(function(e){var o=e.outcome||e.status||"";var cls=o==="attacker_won"?"bad":o==="caught"?"ok":"skip";var gs=(e.guard&&e.guard.serv_graphs&&e.guard.serv_graphs.length)?e.guard.serv_graphs:(e.guard&&e.guard.graph_run_id?[{name:"payment_check",run_id:e.guard.graph_run_id}]:[]);var gr=gs.length?gs.map(function(g){return h(String(g.name||"").replace("_check",""))+": "+h(g.run_id?String(g.run_id).slice(0,8):(g.cached?"cached":"none"));}).join("<br>"):"code only, 0";var tx=e.payment&&e.payment.kitescan?'<a href="'+h(e.payment.kitescan)+'" target="_blank" rel="noreferrer">'+h(String(e.payment.tx).slice(0,10))+'&hellip;</a>':"none";return '<tr><td class="m">'+h(e.url)+'</td><td class="'+cls+'">'+h(o)+'</td><td class="m">'+h((e.guard&&e.guard.rule)||e.reject_code||"")+'</td><td class="m">'+gr+'</td><td class="m">'+tx+'</td></tr>';}).join(""):'<tr><td colspan="5" class="skip">No entries yet. Yours could be the first.</td></tr>';
