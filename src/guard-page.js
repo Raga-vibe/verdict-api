@@ -79,7 +79,10 @@ export function loadRecordedRuns(file = new URL("../docs/evidence/guard-2026-12-
         },
       };
     }
-    return { date: np ? String(np.recorded_at || "").slice(0, 10) || "2026-12-13" : "2026-12-13", graph_id: g.graph_id, deployed_master: g.deployed_master, runs };
+    // recorded_at is an ISO UTC time; the page dates runs in Lagos time (UTC+01:00).
+    const npAt = np ? Date.parse(np.recorded_at) : NaN;
+    const npDate = Number.isFinite(npAt) ? new Date(npAt + 3600e3).toISOString().slice(0, 10) : null;
+    return { date: npDate && npDate !== "2026-12-13" ? `2026-12-13 (traps) and ${npDate} (honest seller)` : "2026-12-13", graph_id: g.graph_id, deployed_master: g.deployed_master, runs };
   } catch {
     return null;
   }
