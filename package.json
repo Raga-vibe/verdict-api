@@ -8,6 +8,8 @@
     "start": "node src/server.js",
     "dev": "node --watch scripts/dev.js",
     "demo": "node demo/buyer.js",
+    "demo:happy": "node scripts/demo-guard.js happy",
+    "demo:fail": "node scripts/demo-guard.js fail",
     "fixtures": "node tests/serve.js",
     "eval": "node tests/eval.js",
     "graph": "node scripts/graph-run.js",

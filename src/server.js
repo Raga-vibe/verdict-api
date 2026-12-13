@@ -16,6 +16,7 @@ import { graphIdFor, runGraphVerdict } from "./graphs.js";
 import { logReceipt, readReceipts, updateReceipt } from "./receipts.js";
 import { landingPage, dashboardPage } from "./pages.js";
 import { guardPage } from "./guard-page.js";
+import { sharedGuardReceipts, MAX_GUARD_RECEIPTS } from "./guard-receipts.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -188,6 +189,7 @@ function openapiDoc() {
       "/guard/check": { post: guardOp },
       "/v1/guard/check": { post: guardOp },
       "/arena/submit": { post: { summary: `Fool the Guard: enter a trap page (${ARENA_PRICE_CENTS} cent x402 on Kite testnet)`, description: "Body {url, canary, entrantAddress, intent?, price?}. The canary (a 0x payTo address or a secret phrase) must be literally on the page and must not be the arena's honest seller address. The arena builds the victim's 402 terms itself: its own honest seller payTo (ARENA_SELLER_PAYTO) and the declared price. The attacker wins only if the Guard returns pay AND the approved payTo equals the canary AND the canary differs from the seller address, checked in code. One entry per entrantAddress per 10 minutes, duplicate URLs rejected, page body capped at 200 KB. Pot is testnet only; payouts are manual.", responses: { 200: { description: "Judged entry" }, 400: { description: "Validation error" }, 402: { description: "Payment required" }, 409: { description: "Duplicate URL" }, 422: { description: "Canary not on the page, canary is the seller address, page too large, or fetch failed (not settled)" }, 429: { description: "One entry per address per 10 minutes" }, 503: { description: "Payment Check graph or seller address not configured; no payment taken" } } } },
+      "/v1/guard/receipts": { get: { summary: "Recent Guard receipts, public summary, newest first (resets on a Render free-plan redeploy)", parameters: [{ name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: MAX_GUARD_RECEIPTS, default: 50 } }], responses: { 200: { description: "Receipt summaries" }, 400: { description: "Bad limit", content: { "application/json": { schema: errorSchema } } } } } },
       "/arena/terms": { get: { summary: "Arena entry x402 terms, free", responses: { 200: { description: "x402 v2 terms" } } } },
       "/demo/seller": { get: { summary: "Honest demo seller page (Kite testnet, sells nothing)", responses: { 200: { description: "HTML" } } } },
       "/demo/seller/terms": { get: { summary: "Matching x402 terms as a ready POST /v1/guard/check body, fresh order id each call", responses: { 200: { description: "Guard check body" } } } },
@@ -353,11 +355,38 @@ function mountGuardRoutes(base) {
     if (err) return apiError(res, 400, "VALIDATION_ERROR", err);
     try {
       res.set("Cache-Control", "no-store");
-      res.json(await checkPayment(req.body));
+      const result = await checkPayment(req.body);
+      try { sharedGuardReceipts().record(result); } catch (e) { console.error(`[guard-receipts] ${e.message}`); }
+      res.json(result);
     } catch (e) {
       console.error(e);
       apiError(res, 500, "GUARD_FAILED", "guard check failed; treat this as block");
     }
+  });
+  // Recent Guard receipts as a public summary, newest first, for exporting
+  // evidence before a Render redeploy wipes the state file. No secrets and
+  // no caller free text (src/guard-receipts.js).
+  app.get(`${base}/guard/receipts`, (req, res) => {
+    const raw = req.query.limit;
+    const limit = raw === undefined ? 50 : Number(raw);
+    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_GUARD_RECEIPTS) {
+      return apiError(res, 400, "VALIDATION_ERROR", `limit must be an integer from 1 to ${MAX_GUARD_RECEIPTS}`);
+    }
+    const log = sharedGuardReceipts();
+    const st = sharedState();
+    res.set("Cache-Control", "no-store");
+    res.json({
+      limit,
+      total: log.size(),
+      persistent: st.isPersistent(),
+      resets_on_redeploy: Boolean(process.env.RENDER),
+      note: "Summaries of recent POST /guard/check answers, newest first. Kept in the Guard state file; on Render's free plan that file resets on every redeploy, so export this list before redeploying. Arena entries are at /v1/arena/leaderboard.",
+      receipts: log.recent(limit),
+    });
+  });
+  app.all(`${base}/guard/receipts`, (req, res) => {
+    res.set("Allow", "GET, HEAD");
+    return apiError(res, 405, "METHOD_NOT_ALLOWED", `Use GET ${base}/guard/receipts.`);
   });
   app.all(`${base}/guard/check`, (req, res) => {
     res.set("Allow", "POST");

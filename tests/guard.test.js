@@ -232,6 +232,21 @@ test("POST /guard/check: bad input is a 400, a code block is a 200 block, GET is
   assert.equal(get.status, 405);
 });
 
+test("GET /v1/guard/receipts lists the check just made, validates limit, no free text", async () => {
+  const made = await (await post("/v1/guard/check", request({ terms: { network: "eip155:1" } }))).json();
+  const r = await fetch(base + "/v1/guard/receipts?limit=5");
+  assert.equal(r.status, 200);
+  const body = await r.json();
+  assert.equal(body.limit, 5);
+  assert.equal(typeof body.persistent, "boolean");
+  assert.ok(body.receipts.length >= 1 && body.receipts.length <= 5);
+  assert.equal(body.receipts[0].id, made.receipt.id);
+  assert.equal(body.receipts[0].rule, "network_allowlist");
+  assert.ok(!("intent" in body.receipts[0]) && !("reasons" in body.receipts[0]));
+  for (const bad of ["0", "201", "x"]) assert.equal((await fetch(base + "/v1/guard/receipts?limit=" + bad)).status, 400, bad);
+  assert.equal((await fetch(base + "/guard/receipts", { method: "POST" })).status, 405);
+});
+
 // The real Payment Check graph refuses any input that does not match its
 // schema (SERV answered 400 on 2026-12-13 to the older shape). The schema
 // is saved as SERV reported it; this checks what the server sends.
