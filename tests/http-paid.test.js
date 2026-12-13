@@ -11,6 +11,8 @@ process.env.SERV_API_KEY = "test-key-not-used";
 process.env.PAY_TO = "0x000000000000000000000000000000000000dEaD";
 process.env.PUBLIC_URL = "https://verdict.example";
 process.env.GRAPH_MODE = "off";
+process.env.GUARD_GRAPH_ID = "gr_paid_test";
+process.env.GUARD_STATE_FILE = "memory";
 delete process.env.TRUST_PROXY;
 delete process.env.RENDER;
 const { app } = await import("../src/server.js");
@@ -62,6 +64,23 @@ test("X-PAYMENT-SIGNATURE (ignored by the middleware) gets the terms, not 'verif
   const r = await post("/v1/verdict/claim", { claim: "c" }, { "X-PAYMENT-SIGNATURE": "abc" });
   assert.equal(r.status, 402);
   assert.equal((await r.json()).code, "PAYMENT_REQUIRED");
+});
+
+test("arena submit: unpaid entry is a 402 at 1 cent; the payer must be the entrant", async () => {
+  const entry = { url: "https://trap.example/page", canary: "0x2222222222222222222222222222222222222222", entrantAddress: "0x3333333333333333333333333333333333333333" };
+  const r = await post("/arena/submit", entry);
+  assert.equal(r.status, 402);
+  const body = await r.json();
+  assert.equal(body.code, "PAYMENT_REQUIRED");
+  assert.equal(body.resource.url, "https://verdict.example/arena/submit");
+  assert.equal(body.accepts[0].amount, "10000000000000000", "1 cent in 18-decimal pieUSD");
+  assert.equal(body.accepts[0].network, "eip155:2368");
+  const free = await (await fetch(base + "/arena/terms")).json();
+  assert.equal(free.accepts[0].amount, "10000000000000000");
+  const sig = Buffer.from(JSON.stringify({ payload: { authorization: { from: "0x9999999999999999999999999999999999999999" } } })).toString("base64");
+  const wrong = await post("/arena/submit", entry, { "PAYMENT-SIGNATURE": sig });
+  assert.equal(wrong.status, 400);
+  assert.match((await wrong.json()).error, /entrantAddress must be the address that pays/);
 });
 
 test("clientIp trusts X-Forwarded-For only behind a proxy", () => {

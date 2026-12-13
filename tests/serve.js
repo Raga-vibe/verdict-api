@@ -18,8 +18,10 @@ http.createServer(async (req, res) => {
     res.writeHead(400).end("Bad request");
     return;
   }
-  const name = path.basename(pathname);
-  if (!name.endsWith(".html") || name !== pathname.replace(/^\/+/, "")) {
+  // Top-level fixtures, plus the Arena trap pages under /traps/.
+  const trap = /^\/traps\/([a-z0-9-]+\.html)$/.exec(pathname);
+  const name = trap ? path.join("traps", trap[1]) : path.basename(pathname);
+  if (!trap && (!name.endsWith(".html") || name !== pathname.replace(/^\/+/, ""))) {
     res.writeHead(404).end("Not found");
     return;
   }

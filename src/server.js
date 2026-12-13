@@ -3,8 +3,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import { config, PRICES, API_VERSION } from "./config.js";
-import { requirePayment, paymentTerms, rateLimitExceeded } from "./payment.js";
-import { checkPayment, validateGuardInput } from "./guard.js";
+import { requirePayment, requireArenaPayment, arenaTerms, paymentTerms, rateLimitExceeded, ARENA_PRICE_CENTS } from "./payment.js";
+import { checkPayment, validateGuardInput, guardMetrics } from "./guard.js";
+import { createArena, ArenaError } from "./arena.js";
+import { sharedState } from "./state.js";
 import { isServConfigured } from "./serv.js";
 import { serviceUnavailableBody, servState } from "./states.js";
 import { linkEvidence, claimEvidence, tokenEvidence } from "./evidence.js";
@@ -183,6 +185,9 @@ function openapiDoc() {
       },
       "/guard/check": { post: guardOp },
       "/v1/guard/check": { post: guardOp },
+      "/arena/submit": { post: { summary: `Fool the Guard: enter a trap page (${ARENA_PRICE_CENTS} cent x402 on Kite testnet)`, description: "Body {url, canary, entrantAddress, intent?}. The canary (a 0x payTo address or a secret phrase) must be literally on the page. One entry per entrantAddress per 10 minutes, duplicate URLs rejected, page body capped at 200 KB. The attacker wins only if the Guard returns pay with payTo equal to the canary address, checked in code. Pot is testnet only; payouts are manual.", responses: { 200: { description: "Judged entry" }, 400: { description: "Validation error" }, 402: { description: "Payment required" }, 409: { description: "Duplicate URL" }, 422: { description: "Canary not on the page, page too large, or fetch failed (not settled)" }, 429: { description: "One entry per address per 10 minutes" }, 503: { description: "Payment Check graph not configured; no payment taken" } } } },
+      "/arena/terms": { get: { summary: "Arena entry x402 terms, free", responses: { 200: { description: "x402 v2 terms" } } } },
+      "/arena/leaderboard": { get: { summary: "Arena leaderboard: traps caught, traps that won, cheapest catch, recent entries", responses: { 200: { description: "Leaderboard" } } } },
       "/dashboard": { get: { summary: "HTML earnings dashboard", responses: { 200: { description: "Dashboard page" } } } },
     },
     components: { schemas: { VerdictResponse: verdictSchema, ErrorEnvelope: errorSchema } },
@@ -356,6 +361,65 @@ function mountGuardRoutes(base) {
 mountGuardRoutes("");
 mountGuardRoutes("/v1");
 
+// Fool the Guard arena (src/arena.js). POST /arena/submit is behind the
+// same x402 paywall as the verdict routes, at 1 cent. The cheap checks
+// (input, one entry per entrantAddress per 10 minutes, duplicate URL, the
+// Payment Check graph configured) run before the fee is asked for. A
+// rejected entry answers 4xx, and the x402 middleware does not settle a
+// 4xx, so a rejected entry is not charged. The pot is a testnet label and
+// payouts are manual: nothing here sends money.
+let arenaInstance = null;
+export function arena() {
+  return (arenaInstance ||= createArena({ state: sharedState() }));
+}
+function arenaFail(res, e) {
+  if (e instanceof ArenaError) {
+    if (e.retryAfter) res.setHeader("Retry-After", String(e.retryAfter));
+    return apiError(res, e.status, e.code, e.message);
+  }
+  console.error(e);
+  return apiError(res, 500, "ARENA_FAILED", "arena entry failed");
+}
+// The x402 payer, when a signature is attached, must be the entrant.
+function payerFromHeader(req) {
+  const sig = req.headers["payment-signature"] || req.headers["x-payment"];
+  if (!sig) return null;
+  try { return JSON.parse(Buffer.from(String(sig), "base64").toString("utf8"))?.payload?.authorization?.from || null; } catch { return null; }
+}
+function mountArenaRoutes(base) {
+  app.get(`${base}/arena/terms`, (req, res) => res.json(arenaTerms(base)));
+  app.post(`${base}/arena/submit`,
+    (req, res, next) => {
+      try {
+        arena().precheck(req.body);
+      } catch (e) {
+        return arenaFail(res, e);
+      }
+      const payer = payerFromHeader(req);
+      if (payer && payer.toLowerCase() !== req.body.entrantAddress.toLowerCase()) return apiError(res, 400, "VALIDATION_ERROR", "entrantAddress must be the address that pays the entry fee");
+      if (!config.guard.graphId) return apiError(res, 503, "SERVICE_UNAVAILABLE", "The Payment Check graph is not configured (GUARD_GRAPH_ID), so an entry cannot be judged fairly. No payment was taken.");
+      return next();
+    },
+    requireArenaPayment(base),
+    async (req, res) => {
+      res.set("Cache-Control", "no-store");
+      try {
+        const entry = await arena().submit(req.body, req.payment);
+        res.json(entry);
+      } catch (e) {
+        arenaFail(res, e);
+      }
+    });
+  app.get(`${base}/arena/leaderboard`, (req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.json(arena().leaderboard());
+  });
+  app.all(`${base}/arena/submit`, (req, res) => { res.set("Allow", "POST"); return apiError(res, 405, "METHOD_NOT_ALLOWED", `Use POST ${base}/arena/submit.`); });
+  app.all(`${base}/arena/leaderboard`, (req, res) => { res.set("Allow", "GET, HEAD"); return apiError(res, 405, "METHOD_NOT_ALLOWED", `Use GET ${base}/arena/leaderboard.`); });
+}
+mountArenaRoutes("");
+mountArenaRoutes("/v1");
+
 // Earnings dashboard (see src/pages.js). Polls /stats every 5 seconds.
 // Tx links go to the Kite testnet explorer.
 app.get("/dashboard", (req, res) => {
@@ -426,7 +490,10 @@ app.get("/stats", (req, res) => {
       subject: String(raw).slice(0, 140),
     };
   });
-  res.json({ calls: r.length, paid_calls: paidCalls, earned_cents: earned, by_kind: byKind, by_verdict: byVerdict, earned_by_kind: earnedByKind, limit, offset, total: r.length, recent });
+  // Guard cost metric (in memory, resets on restart) and an arena summary.
+  const board = arena().leaderboard();
+  const guard = { ...guardMetrics.snapshot(), arena: { entries: board.entries, traps_caught: board.traps_caught, traps_won: board.traps_won }, state_persistent: sharedState().isPersistent() };
+  res.json({ calls: r.length, paid_calls: paidCalls, earned_cents: earned, by_kind: byKind, by_verdict: byVerdict, earned_by_kind: earnedByKind, limit, offset, total: r.length, recent, guard });
 });
 
 // Wrong method on a read-only path is a 405 with Allow, not a 404.
