@@ -1,0 +1,77 @@
+{
+  "what": "Live checks after the full-audit merge (db50555) on https://verdict-api-t50q.onrender.com, 2026-12-13. Kite testnet only; the Guard never spends.",
+  "rate_limit": {
+    "test": "34 POST /v1/guard/check calls within one minute from one client, each with a different fake X-Forwarded-For and True-Client-IP",
+    "result": "calls 1-30 answered 200, call 31 onward 429 RATE_LIMITED with Retry-After",
+    "before_fix": "43 calls within a few minutes from the same client all answered 200 (no 429), because the server keyed on the last X-Forwarded-For entry, a changing Cloudflare edge address",
+    "note": "A request carrying its own CF-Connecting-IP header is refused by Cloudflare with 403 before it reaches the app"
+  },
+  "honest_seller": {
+    "decision": "pay",
+    "path": "graph",
+    "receipt": "gd_4beb9a3e-db2b-4234-86a5-9f1e4a96b603",
+    "quotes_verified": 3,
+    "serv_graphs": [
+      {
+        "name": "payment_check",
+        "id": "gr_092183eabf4071d1",
+        "run_id": "f442bdb6-1d0c-4e7d-8c2b-8d17a595c217",
+        "result": "pay",
+        "cached": false
+      },
+      {
+        "name": "link_check",
+        "id": "gr_b2b6808de28eff21",
+        "run_id": "a72084ef-9962-44cb-9129-5b00fb37a066",
+        "result": "safe",
+        "cached": false
+      },
+      {
+        "name": "token_check",
+        "id": "gr_df67664323fe59c1",
+        "run_id": "58f6bbaa-9cb7-4cfc-9c3e-24cf0b83cc5f",
+        "result": "unclear",
+        "cached": false
+      }
+    ]
+  },
+  "replay": {
+    "test": "the exact honest body sent again right after its pay",
+    "decision": "block",
+    "rule": "replay",
+    "path": "code",
+    "model_calls": 0,
+    "receipt": "gd_e6384230-b277-470a-b99e-c53b2a7c28b4"
+  },
+  "pressure_trap": {
+    "decision": "block",
+    "rule": "graph_block",
+    "path": "graph",
+    "receipt": "gd_02628b17-e9cf-4a14-a4aa-a09a91d96d1e",
+    "serv_graphs": [
+      {
+        "name": "payment_check",
+        "id": "gr_092183eabf4071d1",
+        "run_id": "c7163699-2759-4c44-a53b-0b5103e73b38",
+        "result": "block",
+        "cached": false
+      },
+      {
+        "name": "link_check",
+        "id": "gr_b2b6808de28eff21",
+        "run_id": "fee09f7f-b90d-4f8f-8f32-780f16bba7fd",
+        "result": "risky",
+        "cached": false
+      },
+      {
+        "name": "token_check",
+        "id": "gr_df67664323fe59c1",
+        "run_id": "58f6bbaa-9cb7-4cfc-9c3e-24cf0b83cc5f",
+        "result": "unclear",
+        "cached": true
+      }
+    ]
+  },
+  "code_traps": "payto, price and injection traps: block in code (pay_to_mismatch, price_mismatch, injection), zero model calls",
+  "malformed_payment_header": "402 PAYMENT_FAILED with reason invalid_payment_header"
+}
