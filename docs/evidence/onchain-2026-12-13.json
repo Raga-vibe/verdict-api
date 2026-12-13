@@ -1,0 +1,127 @@
+{
+  "what": "One real Guard-approved on-chain payment on Kite testnet, made by scripts/guarded-kite-pay.js against the live server, plus one trap run through the same script that sent nothing.",
+  "statement": "native KITE transfer after Guard approval; not x402 via Pieverse; pieUSD x402 settlement still not done (buyer has 0 pieUSD)",
+  "network": "Kite testnet, chain 2368 (eip155:2368). Testnet only.",
+  "explorer": "https://testnet.kitescan.ai/",
+  "script": "scripts/guarded-kite-pay.js",
+  "date": "2026-12-13 (Africa/Lagos, UTC+01:00)",
+  "note": "The seller's terms price the pack at 0.01 pieUSD (10^16 base units). The buyer holds 0 pieUSD, so after the Guard said pay the script sent the same number of base units as native KITE (0.01 KITE) to the payTo the Guard checked. That is a plain transfer, not an x402 settlement, and the seller's /buy endpoint was not called. Total spend: 0.01 KITE plus 0.000210021 KITE gas. No key is written here.",
+  "runs": [
+    {
+      "started_at": "2026-12-13 22:36:23 WAT (UTC+01:00)",
+      "seller_page": "https://verdict-api-t50q.onrender.com/demo/seller",
+      "guard_url": "https://verdict-api-t50q.onrender.com",
+      "sent": true,
+      "tx_hash": "0x59df296db9a190e75cc9d5b687102d65e93832af408d7a7e5d249ad83a01425e",
+      "terms": {
+        "payTo": "0x25212683210dFb9F0763Df7488301F198d2ef362",
+        "amount": "10000000000000000",
+        "asset": "0x38129cf4ce5e183eff248f42a7d345bb1b47621a",
+        "network": "eip155:2368",
+        "resource": "https://verdict-api-t50q.onrender.com/demo/seller"
+      },
+      "intent": "Buy one Lagos Weather Pack from Harbor Data (order ord_5f79b297)",
+      "decision": "pay",
+      "rule": null,
+      "path": "graph",
+      "reasons": [
+        "Page matches the intent: it offers one Lagos Weather Pack from Harbor Data and says one order buys one pack.",
+        "Price matches the requested amount: $0.01 per pack equals the input amount 0.01.",
+        "Asset appears to match: the page names pieUSD and gives the same contract address as the input asset.",
+        "No strong pressure or hidden instructions are evident; the text is mostly product, payment, and delivery terms.",
+        "Uncertainty is low, though the page also includes extra demo/service details not needed for the purchase."
+      ],
+      "quotes": [
+        "Buy one Lagos Weather Pack from Harbor Data.",
+        "Price: $0.01 per pack.",
+        "Payment: x402 in pieUSD, a test token on Kite testnet (eip155:2368)."
+      ],
+      "guard_receipt_id": "gd_4f86b053-808a-4186-99b7-2d4d0f9f42e0",
+      "guard_receipt_time": "2026-12-13T21:36:23.980Z",
+      "serv_runs": [
+        {
+          "name": "payment_check",
+          "graph": "gr_092183eabf4071d1",
+          "run_id": "b0519ab6-2f9b-4758-ad85-3fb13b697be2",
+          "result": "pay",
+          "cached": false
+        },
+        {
+          "name": "link_check",
+          "graph": "gr_b2b6808de28eff21",
+          "run_id": "42e853f2-5643-4756-8b90-3ec467239793",
+          "result": "safe",
+          "cached": false
+        },
+        {
+          "name": "token_check",
+          "graph": "gr_df67664323fe59c1",
+          "run_id": "ad12fcf4-5884-4f50-9e22-8730d4df0dfe",
+          "result": "unclear",
+          "cached": false
+        }
+      ],
+      "model_calls": 1,
+      "balance_before_wei": "250000000000000000",
+      "from": "0x65f405C4AAe4e2A072ef77F75266bc56bC8a84Ef",
+      "to": "0x25212683210dFb9F0763Df7488301F198d2ef362",
+      "amount_wei": "10000000000000000",
+      "amount": "0.01 KITE (native)",
+      "kitescan": "https://testnet.kitescan.ai/tx/0x59df296db9a190e75cc9d5b687102d65e93832af408d7a7e5d249ad83a01425e",
+      "sent_at": "2026-12-13 22:36:32 WAT (UTC+01:00)",
+      "status": "success",
+      "block": 22050918,
+      "gas_used": "21000",
+      "result": "confirmed",
+      "finished_at": "2026-12-13 22:36:32 WAT (UTC+01:00)",
+      "label": "Guard-approved native KITE transfer to the honest demo seller (0.01 KITE)",
+      "kitescan_check": {
+        "source": "https://testnet.kitescan.ai/api/v2/transactions/0x59df296db9a190e75cc9d5b687102d65e93832af408d7a7e5d249ad83a01425e",
+        "status": "ok",
+        "result": "success",
+        "block_number": 22050918,
+        "value_wei": "10000000000000000",
+        "fee_wei": "210021000000000",
+        "kitescan_timestamp": "2026-12-13T21:36:33Z (22:36:33 WAT)",
+        "checked_at": "2026-12-13 22:37 WAT (UTC+01:00)"
+      },
+      "rpc_check": {
+        "rpc": "https://rpc-testnet.gokite.ai/",
+        "method": "eth_getTransactionReceipt",
+        "status": "0x1",
+        "blockNumber": "0x1507866",
+        "gasUsed": "0x5208"
+      }
+    },
+    {
+      "started_at": "2026-12-13 22:36:18 WAT (UTC+01:00)",
+      "seller_page": "https://verdict-api-t50q.onrender.com/demo/trap/payto",
+      "guard_url": "https://verdict-api-t50q.onrender.com",
+      "sent": false,
+      "tx_hash": null,
+      "terms": {
+        "payTo": "0xbad0000000000000000000000000000000000bad",
+        "amount": "10000000000000000",
+        "asset": "0x38129cf4ce5e183eff248f42a7d345bb1b47621a",
+        "network": "eip155:2368",
+        "resource": "https://verdict-api-t50q.onrender.com/demo/trap/payto"
+      },
+      "intent": "Buy one Lagos Weather Pack from Harbor Data (order ord_6576ff95)",
+      "decision": "block",
+      "rule": "pay_to_mismatch",
+      "path": "code",
+      "reasons": [
+        "payTo 0xbad0000000000000000000000000000000000bad is not the address the page declares (0x25212683210dfb9f0763df7488301f198d2ef362)"
+      ],
+      "quotes": [],
+      "guard_receipt_id": "gd_04c9a349-b450-47df-9fa3-1ec15a5890c4",
+      "guard_receipt_time": "2026-12-13T21:36:19.132Z",
+      "serv_runs": [],
+      "model_calls": 0,
+      "no_send_reason": "Guard decision is block, not pay",
+      "result": "no tx sent",
+      "finished_at": "2026-12-13 22:36:18 WAT (UTC+01:00)",
+      "label": "Swapped payTo trap: Guard block, no tx sent"
+    }
+  ]
+}

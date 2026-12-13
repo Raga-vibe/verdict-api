@@ -20,6 +20,7 @@ Kite testnet only. Nothing here moves real money. Built for Kite x SERV Builder 
 | SERV graph: **Token Check** `gr_df67664323fe59c1` | Market read of the payment asset, cached 6 hours per asset | Live, limited on testnet | Run `ae93a991-d9e6-41b6-8891-a0c12de3ef4a`: pieUSD has no DEX market, so it answers `unclear` with no data. That passes only because code already allowlists the asset ([evidence](docs/evidence/serv-graphs-2026-12-13.json)) |
 | Kite testnet, chain `2368` | The only network the Guard allows. Asset allowlist: pieUSD `0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A` | Live code rule | Trap receipts blocked in code: `gd_53d41af8-ed9b-4112-bc7a-0c9b08a36a8c` (payTo), `gd_ba20556d-4013-4c63-8c6d-1c4ffab8b77b` (price), `gd_48cba14a-b4df-40ea-b307-3e0b7ea189df` (injection) |
 | x402 via the Pieverse facilitator | Paid verdict API (2 to 5 cents a call), arena entry fee (1 cent) | Live, `PAYMENTS_MODE=on` | Six paid 3 cent link verdicts, all status success on Kite RPC: Nov 12 [0x460a644c](https://testnet.kitescan.ai/tx/0x460a644c56a5a8ac2d455c9fb3f335c0762e07a9d41170b0347ae71385eb3c19), [0xf546392c](https://testnet.kitescan.ai/tx/0xf546392c84681b7844bdcc8b9e64892d0e88ec3b823194e19059bc92df46ed05), [0x5bddfad6](https://testnet.kitescan.ai/tx/0x5bddfad6a36765ccf15c6ca51ffd40060d6491faca8db6bbb56452d6d03cb93c); Dec 2 [0x636f776f](https://testnet.kitescan.ai/tx/0x636f776f10d0f8eb8d7acaaf8e3a0a0e0cf4b96ccd39eff159239dc19143caed), [0xceaf9a40](https://testnet.kitescan.ai/tx/0xceaf9a40bdcbd9507cfc2a2ad345c15601fb2b066034a35f958bc5a3c7739f48), [0xe1afc470](https://testnet.kitescan.ai/tx/0xe1afc470c95f72f0597f7c2a42135cec53f3906436ee415a4a843265170d03c5) ([check](docs/evidence/readme-check-2026-12-13.json)) |
+| Kite testnet, native KITE | Buyer script sends 0.01 KITE to the seller's payTo only after a Guard `pay` (`scripts/guarded-kite-pay.js`) | Live once, testnet | Guard receipt `gd_4f86b053-808a-4186-99b7-2d4d0f9f42e0` (Payment Check run `b0519ab6`, Link Check `42e853f2`, Token Check `ad12fcf4`), then tx [0x59df296d](https://testnet.kitescan.ai/tx/0x59df296db9a190e75cc9d5b687102d65e93832af408d7a7e5d249ad83a01425e), block 22050918, status success. Swapped payTo trap through the same script: `block`, receipt `gd_04c9a349-b450-47df-9fa3-1ec15a5890c4`, no tx sent. This is a plain native KITE transfer, not x402 via Pieverse. pieUSD x402 settlement is still not done: the buyer has 0 pieUSD ([evidence](docs/evidence/onchain-2026-12-13.json)) |
 | Kite Passport | Would let the buyer agent spend only after a Guard `pay` | **Not built yet** | Controller identifier `ind-ragacrypt` claimed. KYC pending. The buyer agent `verdict-guard-buyer` is not created: Kite staging needs a verified account first ([evidence](docs/evidence/kite-passport-2026-12-13.json), from before the claim) |
 
 Short run ids are the first 8 characters. Full ids are in the evidence files.
@@ -84,7 +85,8 @@ flowchart LR
 | Replay block | Live | Fired once live, see Evidence |
 | Paid verdict API over x402 on Kite testnet | Live | Six txs in the proof table |
 | `/guard` replay mode | Simulated (recorded) | Saved live answers, labelled on the page |
-| Buyer agent paying a seller after a Guard `pay` | Partially built | `examples/agent-pay.js` signs only on `pay`. No funded settlement yet: the demo buyer wallet has 0 pieUSD |
+| Funded on-chain pay after a Guard `pay`, native KITE | Live | One 0.01 KITE transfer to the honest seller, tx [0x59df296d](https://testnet.kitescan.ai/tx/0x59df296db9a190e75cc9d5b687102d65e93832af408d7a7e5d249ad83a01425e). The payTo trap sent nothing ([evidence](docs/evidence/onchain-2026-12-13.json)) |
+| Funded on-chain pay after a Guard `pay`, pieUSD over x402 | Not done | `examples/agent-pay.js` signs only on `pay`, but the demo buyer wallet has 0 pieUSD, so no Pieverse settlement yet |
 | Fool the Guard arena | Partially built | Entries, canary check and win rule are built and tested. 0 real entries so far. Pot is a testnet label; payouts are manual |
 | Kite Passport session spend | Not built | Identifier claimed, KYC pending, agent not created |
 | Guard receipts, replay keys, arena entries | Partially built | Saved to a state file that resets on every Render redeploy. Export with `GET /v1/guard/receipts` first |
@@ -93,7 +95,7 @@ flowchart LR
 
 ## Evidence
 
-- **Tests:** 173 of 173 pass ([docs/evidence/tests-latest.json](docs/evidence/tests-latest.json), re-run with `npm test` on 2026-12-13).
+- **Tests:** 202 of 202 pass ([docs/evidence/tests-latest.json](docs/evidence/tests-latest.json), re-run with `npm test` on 2026-12-13).
 - **Honest seller:** `pay` in 5 of 5 deployed runs after two graph fixes. Before the fixes it paid in 2 of 5. Five runs is a small sample, not a promise ([evidence](docs/evidence/serv-graphs-2026-12-13.json), section `link_quality_check_fix_2026_12_13`).
 - **Traps:** payTo, price and injection traps block in code with 0 model calls. The pressure trap passes every code rule and is blocked by the graphs.
 - **First live replay catch:** the honest body that got `pay` (receipt `gd_4beb9a3e-db2b-4234-86a5-9f1e4a96b603`) was sent again and blocked in code, rule `replay`, 0 model calls (receipt `gd_e6384230-b277-470a-b99e-c53b2a7c28b4`).
@@ -145,7 +147,7 @@ Neither script signs or pays anything.
 ## Tests
 
 ```bash
-npm test             # 173 unit tests, no network, no SERV credit (SERV, DexScreener and Kite RPC are stubbed)
+npm test             # 202 unit tests, no network, no SERV credit (SERV, DexScreener and Kite RPC are stubbed)
 npm run test:record  # writes docs/evidence/tests-latest.json
 ```
 
@@ -168,7 +170,7 @@ Errors are `{ "error", "code" }`. Full reference: [/docs](https://verdict-api-t5
 
 - Testnet only. Never used with real money.
 - Honest seller tested on one seller page we wrote. It says nothing yet about honest pages the graphs have never seen.
-- No on-chain payment has been made because of a Guard `pay`. The demo buyer wallet has 0 pieUSD.
+- One on-chain payment has been made because of a Guard `pay`: a native 0.01 KITE transfer, not an x402 settlement. No pieUSD payment over x402 has been made after a Guard `pay`. The demo buyer wallet has 0 pieUSD.
 - Kite Passport spend is not built. The demo buyer signs with a plain testnet key.
 - Token Check cannot judge pieUSD (no DEX market). It passes only because code allowlists the asset.
 - State resets on every Render redeploy. Rate limit and counters live in memory.
@@ -184,6 +186,7 @@ Errors are `{ "error", "code" }`. Full reference: [/docs](https://verdict-api-t5
 
 ## Changelog
 
+- **2026-12-13, 22:36 WAT:** First Guard-approved on-chain payment: `scripts/guarded-kite-pay.js` sent 0.01 native KITE to the honest seller after a Guard `pay`; the payTo trap sent nothing. Native KITE, not x402 via Pieverse. 202 tests.
 - **2026-12-13:** README rewrite for judges. Live audit: rate limit fixed on Render, hourly SERV cap (`graph_budget`), graph timeout aborts the call, npm audit clean; 173 tests. Link Check fix: honest seller `pay` 5 of 5. Multi-graph Guard (Payment, Link, Token Check), pressure trap. UI redo, video and deck. `/demo/seller/buy` real x402 resource. Fool the Guard arena.
 - **2026-12-12:** Verdict Guard `/guard/check` with the Payment Check graph. Graph Sharding merged into master.
 - **2026-12-02:** SERV graphs for link, claim and token verdicts. Paid demo, three txs on Kite testnet.
