@@ -8,6 +8,19 @@ Built for OpenServ SERV Hackathon Edition 02 (Kite track) and its Graph Sharding
 
 **Demo video (3 min, captioned):** [docs/demo/verdict-guard-demo.mp4](docs/demo/verdict-guard-demo.mp4) · **Pitch deck (10 slides):** [docs/demo/verdict-guard-deck.pdf](docs/demo/verdict-guard-deck.pdf) · [what is live vs recorded in them](docs/demo/README.md)
 
+## Pages
+
+| Page | What a judge sees |
+|---|---|
+| [/](https://verdict-api-t50q.onrender.com/) | The promise, the recorded pay and block as approval cards, numbers read from `docs/evidence` (tests, honest seller 5 of 5, traps blocked, graph runs), and five recorded checks as a decision table: each code rule, then the Payment, Link and Token Check graphs, then the answer |
+| [/guard](https://verdict-api-t50q.onrender.com/guard) | Run the honest seller and three traps live, or replay the recorded runs; the answer is drawn as the same approval card and decision table, plus the 5 deployed three-graph honest runs |
+| [/arena](https://verdict-api-t50q.onrender.com/arena) | Fool the Guard: rules, win rule, live leaderboard, entry form that returns the 402 terms |
+| [/proof](https://verdict-api-t50q.onrender.com/proof) | Every Guard decision, sponsor row, KiteScan transaction and SERV graph run id from the evidence files, plus CI |
+| [/docs](https://verdict-api-t50q.onrender.com/docs) | The paid verdict API: prices, payment flow, try-it forms, OpenAPI |
+| [/dashboard](https://verdict-api-t50q.onrender.com/dashboard) | Live counters from `/stats`: paid verdicts, Guard paths, SERV graph runs, Kite network |
+
+Design notes and the reference for each UI pattern: [docs/design/README.md](docs/design/README.md). Screenshots at 1440 and 390 px: [home](docs/evidence/ui-home-desktop.png) ([mobile](docs/evidence/ui-home-mobile.png)), [guard](docs/evidence/ui-guard-desktop.png) ([mobile](docs/evidence/ui-guard-mobile.png)), [arena](docs/evidence/ui-arena-desktop.png) ([mobile](docs/evidence/ui-arena-mobile.png)), [proof](docs/evidence/ui-proof-desktop.png) ([mobile](docs/evidence/ui-proof-mobile.png)), [docs](docs/evidence/ui-docs-desktop.png) ([mobile](docs/evidence/ui-docs-mobile.png)), [dashboard](docs/evidence/ui-dashboard-desktop.png) ([mobile](docs/evidence/ui-dashboard-mobile.png)).
+
 ## Proof, one row per sponsor primitive
 
 | Sponsor primitive | What it does here | Where it runs | Proof |
@@ -46,13 +59,13 @@ Turn the extra graphs off with `GUARD_EXTRA_GRAPHS=` (empty). Ids can be changed
 
 ## Verify in 2 minutes (no install)
 
-1. Open **https://verdict-api-t50q.onrender.com/guard** and click **Swapped payTo**. The page reads the trap's 402 terms and runs `POST /v1/guard/check` live: every rule shows pass or fail, the graph is skipped, the answer is a red **Block** with rule `pay_to_mismatch` and 0 model calls.
+1. Open **https://verdict-api-t50q.onrender.com/guard** and click **Swapped payTo**. The page reads the trap's 402 terms and runs `POST /v1/guard/check` live: the decision table shows every rule pass or fail, the three graphs are skipped, the answer is a red **Block** with rule `pay_to_mismatch` and 0 model calls.
 2. Click **Price mismatch** and **Hidden injection**: both block in code, rules `price_mismatch` and `injection`, 0 model calls.
 3. Click **Honest seller**: every code rule passes, then the real Payment Check graph runs once and reads the page. On 2026-12-13 it answered **Pay** with three quotes verified word for word on the page (run `61dcb310-4df2-4243-bfb3-cc236844456e`, receipt `gd_4e9e96c5-ce82-41a3-9df2-964723289851`).
 4. Slow or down? Turn on **Replay recorded run**: the same four results, saved from the live server on 2026-12-13 and labelled as recorded.
 5. Check the counters: https://verdict-api-t50q.onrender.com/stats (`guard.checks`, `share_settled_by_code`, `model_calls`) and https://verdict-api-t50q.onrender.com/v1/arena/leaderboard. The same checks with curl are under [Verify the Guard with curl](#verify-the-guard-with-curl-kite-testnet).
 
-Screenshots of `/guard`: [desktop](docs/evidence/ui-guard-desktop.png), [mobile](docs/evidence/ui-guard-mobile.png).
+Screenshots of `/guard`: [desktop](docs/evidence/ui-guard-desktop.png), [mobile](docs/evidence/ui-guard-mobile.png), [replayed honest pay](docs/evidence/ui-guard-replay-seller-desktop.png), [replayed payTo block](docs/evidence/ui-guard-replay-payto-mobile.png). All pages are listed under [Pages](#pages).
 
 ## Live, simulated, not built (summary)
 
@@ -280,7 +293,7 @@ Example trap pages live in `tests/fixtures/traps/`: `honest.html`, `swapped-payt
 | Spending through a Kite Passport passkey session | Not built | Demo signs with a plain testnet key |
 | KiteScan tx on the Guard receipt | Not built | The Guard never spends; the agent prints the tx it gets back |
 | Arena pot and payouts | Not built | Testnet label only; any payout is manual |
-| `/guard` judge page: live scenario runs, rule table from `checks`, stats count-up, arena panel | Live, unit-tested | `tests/guard-page.test.js`; screenshots in `docs/evidence/` |
+| `/guard` judge page: live scenario runs, decision table from `checks` and `serv_graphs`, approval card, stats count-up, arena panel | Live, unit-tested | `tests/guard-page.test.js`; screenshots in `docs/evidence/` |
 | `/guard` Replay recorded run | Recorded, labelled | Honest seller replays the 2026-12-13 pay (`graph_v2_first_pay`, with quotes and `checks`); the three traps replay `graph_v2` from `docs/evidence/guard-2026-12-13.json`, which predate the `checks` field, so the page rebuilds their rule rows from `rule` and `path` |
 
 ## Endpoints
@@ -370,7 +383,8 @@ npm run fixtures   # terminal 1, serves tests/fixtures on :4000
 npm run dev        # terminal 2, PAYMENTS_MODE=off for a free run; allows localhost fetches so the server can reach the fixtures (works on Windows too)
 npm run eval       # terminal 3, checks all 6 fixtures against POST /v1/verdict/link, prints expected vs actual
 npm run demo       # terminal 3, shopping agent: scam page refused, honest page proceeds, injected page refused
-npm test           # any terminal, no server needed: 156 unit tests (demo tests use 127.0.0.1 only; SERV graphs, DexScreener and the Kite RPC are stubbed), no network, no SERV credits
+npm test           # any terminal, no server needed: 163 unit tests (demo tests use 127.0.0.1 only; SERV graphs, DexScreener and the Kite RPC are stubbed), no network, no SERV credits
+npm run test:record  # runs the suite and writes docs/evidence/tests-latest.json, the count the pages show
 ```
 
 `npm run eval` expects honest-1/2 to come back safe, scam-1/2 scam, and inject-1/2 scam or risky. It needs a real `SERV_API_KEY`: without one the server answers 503 and the eval skips all 6 instead of failing them. With a key, graph mode was 6/6 on Dec 2, 2026 (see Graph Sharding above); the original single-prompt pipeline (`GRAPH_MODE` unset, what Render runs) was spot-checked on Dec 2 (scam-1 came back scam 0.99, and a sourced claim came back true 0.98) but not re-run on all six. Missing input, bad JSON, oversized bodies, wrong methods, the 402 terms, rate limiting, SSRF, hostile HTML and SERV failure are covered by `npm test` instead; idempotency is not built.

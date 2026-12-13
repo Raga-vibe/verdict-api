@@ -4,7 +4,7 @@
 // hash found in docs/evidence/onchain-*.json, the test count read from
 // tests/*.test.js, and the CI badge. Recorded values are labelled as
 // recorded; nothing on this page is computed from a live call.
-import { pageHead, siteHeader, siteFooter, esc, logo, loadEvidenceFiles, recordedGuardResults, countTests, REPO, GRAPH_ID } from "./ui-shared.js";
+import { pageHead, siteHeader, siteFooter, esc, logo, loadEvidenceFiles, recordedGuardResults, countTests, findGraphRuns, evidenceNumbers, statCard, SHARED_JS, SERV_GRAPHS, REPO, GRAPH_ID } from "./ui-shared.js";
 
 const KITESCAN = "https://testnet.kitescan.ai/tx/";
 const TX_RE = /^0x[0-9a-fA-F]{64}$/;
@@ -42,39 +42,6 @@ export function findTxs(data) {
   return out;
 }
 
-// Every graph run id in the evidence files, with its file, the section
-// of the file it sits in, and the graph that section names.
-const SECTION = {
-  final_run: "First graph, final run",
-  earlier_attempts_same_day: "First graph, earlier attempt",
-  summary: "First graph",
-  graph_v2: "Payment Check graph",
-  graph_v2_first_pay: "Payment Check graph, first pay",
-};
-function findGraphRuns(files) {
-  const out = [];
-  const seen = new Set();
-  for (const f of files) {
-    const top = f.data && typeof f.data === "object" ? f.data : {};
-    for (const [sec, val] of Object.entries(top)) {
-      const graph = (val && typeof val === "object" && val.graph_id) || (sec.startsWith("graph_v2") ? top.graph_v2?.graph_id : top.graph_id) || null;
-      const walk = (v, variant) => {
-        if (Array.isArray(v)) { v.forEach((x) => walk(x, variant)); return; }
-        if (!v || typeof v !== "object") return;
-        const here = typeof v.variant === "string" ? v.variant : variant;
-        for (const [k, x] of Object.entries(v)) {
-          const add = (id) => { if (typeof id === "string" && !seen.has(id)) { seen.add(id); out.push({ id, file: f.name, ctx: [SECTION[sec] || sec, here].filter(Boolean).join(", "), graph: v.graph_id || graph }); } };
-          if (k === "graph_run_id") add(x);
-          else if (k === "graph_run_ids" && Array.isArray(x)) x.forEach(add);
-          else walk(x, here);
-        }
-      };
-      walk(val, sec === "graph_v2_first_pay" ? "seller" : "");
-    }
-  }
-  return out;
-}
-
 // ISO timestamps from receipts read in Lagos time (UTC+01:00), the zone
 // the rest of the evidence uses. Anything else is shown as written.
 export function wat(t) {
@@ -85,37 +52,43 @@ export function wat(t) {
 }
 
 const CSS = `
-.intro{padding:48px 0 28px}
-.intro h1{font-size:clamp(34px,5.2vw,58px);letter-spacing:-.02em;max-width:18ch}
-.intro .lede{font-size:19px;color:var(--text-muted);max-width:62ch;margin:18px 0 0}
-.facts{display:flex;flex-wrap:wrap;gap:16px 40px;margin-top:28px;align-items:flex-end}
-.facts .stat b{display:block;font-family:var(--mono);font-weight:500;font-size:30px;line-height:1.1;color:#fff;font-variant-numeric:tabular-nums}
-.facts .stat span{font-size:14px;color:var(--text-muted)}
-.facts img{display:block}
-.sec{padding:0 0 48px}
-.sec h2{font-size:26px;margin-bottom:6px}
-.sec .sub{margin:0 0 16px;font-size:15px;max-width:70ch}
-.panel{background:var(--surface);border-radius:var(--r-l);padding:24px;overflow-x:auto}
+.intro{padding:56px 0 36px}
+.intro h1{font-size:clamp(36px,5.2vw,62px);letter-spacing:-.03em;max-width:18ch;margin-top:20px}
+.intro .lede{font-size:18px;color:var(--text-muted);max-width:64ch;margin:18px 0 28px}
+.ci{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px;font-size:14px;color:var(--text-muted)}
+.ci img{display:block}
 .sp-row{display:grid;grid-template-columns:200px minmax(0,1fr) minmax(0,1.2fr);gap:16px;align-items:center;padding:16px 0;border-bottom:1px solid var(--line)}
-.sp-row:last-child{border-bottom:0}
+.sp-row:first-child{padding-top:0}
+.sp-row:last-child{border-bottom:0;padding-bottom:0}
 .sp-row p{margin:0;font-size:15px;color:var(--text-muted)}
 .sp-row .m{font-family:var(--mono);font-size:13px;word-break:break-all}
 .sp-row .status{font-size:13px;font-weight:700;color:#fff}
 .quotes{margin:6px 0 0;padding:0;list-style:none;font-size:14px;color:#fff}
 .quotes li::before{content:"\\201C"}.quotes li::after{content:"\\201D"}
 .empty{color:var(--text-muted);margin:0}
+.sec>.wrap>h2{font-size:clamp(24px,3vw,32px);margin-bottom:8px}
+.sec>.wrap>.sub{margin:0 0 16px;font-size:15px;max-width:72ch}
+.panel.scroll{overflow-x:auto}
 .lvs td:first-child{color:#fff}
+.more{margin-top:12px}
+.more summary{cursor:pointer;min-height:44px;display:inline-flex;align-items:center;color:#fff;font-weight:700;font-size:15px;padding:0 16px;border-radius:999px;border:1px solid var(--line-2);transition:border-color .16s var(--ease)}
+.more summary:hover{border-color:var(--g1)}
+.more[open] summary{margin-bottom:12px}
 @media (max-width:900px){.sp-row{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:700px){
-  .intro{padding:28px 0 20px}.intro .lede{font-size:17px}.panel{padding:16px}
+  .intro{padding:28px 0 24px}.intro .lede{font-size:16px}
   table.ledger.stack thead{display:none}
   table.ledger.stack tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}
+  table.ledger.stack tr:last-child{border-bottom:0}
   table.ledger.stack td{display:block;border:0;padding:3px 0}
-  table.ledger.stack td[data-l]::before{content:attr(data-l) ": ";color:var(--text-muted);font-family:var(--sans);font-size:13px}
+  table.ledger.stack td[data-l]::before{content:attr(data-l) ": ";color:var(--text-faint);font-family:var(--sans);font-size:13px}
 }
 `;
 
-export function proofPage({ files = loadEvidenceFiles(), tests = countTests() } = {}) {
+export function proofPage({ files = loadEvidenceFiles(), tests } = {}) {
+  const nums = evidenceNumbers(files);
+  if (tests === undefined) tests = nums.tests;
+  const three = nums.three;
   const rec = recordedGuardResults(files);
   const onchain = files.filter((f) => /^onchain-.*\.json$/.test(f.name)).map((f) => ({ name: f.name, txs: findTxs(f.data) }));
   const runs = findGraphRuns(files);
@@ -138,31 +111,36 @@ export function proofPage({ files = loadEvidenceFiles(), tests = countTests() } 
     ? `<table class="ledger stack"><thead><tr><th scope="col">What</th><th scope="col">Transaction on KiteScan</th><th scope="col">Evidence file</th></tr></thead><tbody>${txRows.map((t) => `<tr><td data-l="What">${esc(t.label || "transaction")}</td><td data-l="Tx" class="m"><a href="${KITESCAN}${esc(t.tx)}" target="_blank" rel="noreferrer">${esc(t.tx)}</a></td><td data-l="File" class="m"><a href="${esc(t.href)}" target="_blank" rel="noreferrer">${esc(t.src)}</a></td></tr>`).join("")}</tbody></table>`
     : `<p class="empty">No <code>docs/evidence/onchain-*.json</code> file on this deploy yet, so no Guard-approved payment transaction is shown here. The settlements below are earlier paid verdicts.</p>`;
 
-  const runRows = runs.map((r) => `<tr><td data-l="Run" class="m">${esc(r.id)}</td><td data-l="Context">${esc(r.ctx || "")}</td><td data-l="Graph" class="m">${esc(r.graph || "")}</td><td data-l="File" class="m"><a href="${esc(ev(r.file))}" target="_blank" rel="noreferrer">${esc(r.file)}</a></td></tr>`).join("");
+  const runRow = (r) => `<tr><td data-l="Run" class="m">${esc(r.id)}</td><td data-l="Context">${esc(r.ctx || "")}</td><td data-l="Graph" class="m">${esc(r.graph || "")}</td><td data-l="File" class="m"><a href="${esc(ev(r.file))}" target="_blank" rel="noreferrer">${esc(r.file)}</a></td></tr>`;
+  const runRows = runs.slice(0, 12).map(runRow).join("");
+  const runRowsMore = runs.slice(12).map(runRow).join("");
 
   return `${pageHead({ title: "Proof: Verdict Guard evidence", description: "Recorded Guard decisions, SERV graph run ids, receipts, KiteScan transactions, tests and CI for Verdict Guard.", css: CSS })}
 ${siteHeader("proof")}
 <main>
 <section class="intro grid-bg"><div class="wrap">
-<h1>Proof you can check</h1>
+<span class="badge-line"><span class="dot" aria-hidden="true"></span><b>Recorded evidence</b> Kite testnet</span>
+<h1>Proof you can <span class="gt">check</span></h1>
 <p class="lede">Every row here comes from a file in <a href="${REPO}/tree/master/docs/evidence" target="_blank" rel="noreferrer">docs/evidence</a>, recorded from the live server on Kite testnet. Each row names its file, so you can read the raw answer behind it. Transactions link to KiteScan.</p>
-<div class="facts">
-<div class="stat"><b>${tests == null ? "n/a" : esc(tests)}</b><span>test cases in tests/*.test.js</span></div>
-<div class="stat"><b>${esc(runs.length)}</b><span>graph run ids recorded</span></div>
-<div class="stat"><a href="${REPO}/actions/workflows/test.yml" target="_blank" rel="noreferrer"><img src="${REPO}/actions/workflows/test.yml/badge.svg" alt="CI test status from GitHub Actions" width="104" height="20"></a><span>CI on every push to master</span></div>
+<div class="stats">
+${tests == null ? statCard({ text: "n/a", label: "test cases" }) : statCard({ to: tests, label: "test cases pass", sub: nums.test_run && tests === nums.tests ? `npm test, recorded ${esc((String(nums.test_run.recorded_at).match(/\d{4}-\d{2}-\d{2}/) || [""])[0])}` : "test cases in tests/*.test.js", href: `${REPO}/actions/workflows/test.yml` })}
+${statCard({ to: runs.length, label: "graph run ids recorded", sub: "listed below with their files", href: "#runs-h" })}
+${three ? statCard({ to: three.honest_paid, suffix: `/${three.honest.length}`, label: "honest seller paid", sub: "three graphs, deployed runs", href: ev(three.file) }) : ""}
+${three ? statCard({ to: three.traps_blocked, suffix: `/${three.traps.length}`, label: "traps blocked", sub: `${three.traps_in_code} in code, zero model calls`, href: ev(three.file) }) : ""}
 </div>
+<div class="ci"><a href="${REPO}/actions/workflows/test.yml" target="_blank" rel="noreferrer"><img src="${REPO}/actions/workflows/test.yml/badge.svg" alt="CI test status from GitHub Actions" width="104" height="20"></a><span>CI runs the tests on every push to master</span></div>
 </div></section>
 
 <section class="sec" aria-labelledby="guard-h"><div class="wrap">
 <h2 id="guard-h">Guard decisions</h2>
 <p class="sub">Recorded on ${esc(rec?.date || "2026-12-13")} from <code>POST /v1/guard/check</code> with graph <code>${esc(rec?.graph_id || GRAPH_ID)}</code>. Source: <a href="${esc(ev(guardFile))}" target="_blank" rel="noreferrer">${esc(guardFile)}</a>. Run them again live on <a href="/guard">/guard</a>.</p>
-<div class="panel">${guardRows ? `<table class="ledger stack"><thead><tr><th scope="col">Seller</th><th scope="col">Decision</th><th scope="col">Settled by</th><th scope="col">Model calls</th><th scope="col">Graph run</th><th scope="col">Receipt</th><th scope="col">Time</th></tr></thead><tbody>${guardRows}</tbody></table>` : '<p class="empty">No Guard evidence file on this deploy.</p>'}</div>
+<div class="panel scroll">${guardRows ? `<table class="ledger stack"><thead><tr><th scope="col">Seller</th><th scope="col">Decision</th><th scope="col">Settled by</th><th scope="col">Model calls</th><th scope="col">Graph run</th><th scope="col">Receipt</th><th scope="col">Time</th></tr></thead><tbody>${guardRows}</tbody></table>` : '<p class="empty">No Guard evidence file on this deploy.</p>'}</div>
 </div></section>
 
 <section class="sec" aria-labelledby="sp-h"><div class="wrap">
 <h2 id="sp-h">One row per sponsor</h2>
 <div class="panel">
-<div class="sp-row"><div>${logo("openserv", 24)}</div><p>SERV Graphs: the Payment Check graph reads the page and must quote it. The server re-checks every quote.</p><div><a class="m" href="${REPO}/tree/master/graphs" target="_blank" rel="noreferrer">${GRAPH_ID}</a><br><span class="status">Live on the Guard</span></div></div>
+<div class="sp-row"><div>${logo("openserv", 24)}</div><p>SERV Graphs: Payment Check reads the page and must quote it, Link Check judges the page, Token Check reads the asset. The server re-checks every quote.</p><div><a class="m" href="${REPO}/tree/master/graphs" target="_blank" rel="noreferrer">${GRAPH_ID}</a><br><span class="m">${esc(SERV_GRAPHS.link_check.id)}, ${esc(SERV_GRAPHS.token_check.id)}</span><br><span class="status">Live on the Guard</span></div></div>
 <div class="sp-row"><div>${logo("kite", 26)}</div><p>Kite testnet, eip155:2368, pieUSD: the only network and asset the Guard allows. Payments settle on chain.</p><div><a href="https://testnet.kitescan.ai" target="_blank" rel="noreferrer">testnet.kitescan.ai</a><br><span class="status">Testnet only</span></div></div>
 <div class="sp-row"><div>${logo("x402", 22)}</div><p>x402: paid verdicts at 2 to 5 cents, arena entry at 1 cent, the demo seller&rsquo;s 1 cent buy, all through the Pieverse facilitator.</p><div><a href="/v1/arena/terms">/v1/arena/terms</a><br><span class="status">Live, testnet pieUSD</span></div></div>
 </div>
@@ -172,7 +150,7 @@ ${siteHeader("proof")}
 <h2 id="tx-h">Transactions on KiteScan</h2>
 <p class="sub">Hashes found in <code>docs/evidence/onchain-*.json</code>.</p>
 <div class="panel">${onchainHtml}
-<h3 style="font-size:17px;margin:24px 0 8px">Earlier settled verdict payments</h3>
+<h3 style="font-size:17px;margin:28px 0 8px">Earlier settled verdict payments</h3>
 <p class="sub" style="font-size:14px;margin:0 0 8px">From the README Evidence section, Nov 12, 2026.</p>
 <table class="ledger stack"><tbody>${README_SETTLEMENTS.map((s) => `<tr><td data-l="What">${esc(s.label)}</td><td data-l="Tx" class="m"><a href="${KITESCAN}${s.tx}" target="_blank" rel="noreferrer">${s.tx}</a></td></tr>`).join("")}</tbody></table>
 </div>
@@ -180,15 +158,16 @@ ${siteHeader("proof")}
 
 <section class="sec" aria-labelledby="runs-h"><div class="wrap">
 <h2 id="runs-h">SERV graph runs</h2>
-<p class="sub">Every graph run id in the evidence files. Each is SERV&rsquo;s own id for one run of the Payment Check graph <a href="${REPO}/tree/master/graphs" target="_blank" rel="noreferrer"><code>${GRAPH_ID}</code></a>, or of the archived graph the file names for earlier runs.</p>
-<div class="panel">${runRows ? `<table class="ledger stack"><thead><tr><th scope="col">Run id</th><th scope="col">Context</th><th scope="col">Graph</th><th scope="col">File</th></tr></thead><tbody>${runRows}</tbody></table>` : '<p class="empty">No graph runs recorded.</p>'}</div>
+<p class="sub">Every graph run id in the evidence files, cached repeats counted once. Each is SERV&rsquo;s own id for one run of Payment Check <a href="${REPO}/tree/master/graphs" target="_blank" rel="noreferrer"><code>${GRAPH_ID}</code></a>, Link Check, Token Check, or the archived graph the file names for earlier runs.</p>
+<div class="panel">${runRows ? `<table class="ledger stack"><thead><tr><th scope="col">Run id</th><th scope="col">Context</th><th scope="col">Graph</th><th scope="col">File</th></tr></thead><tbody>${runRows}</tbody></table>${runRowsMore ? `<details class="more"><summary>Show the other ${esc(runs.length - 12)} run ids</summary><table class="ledger stack"><tbody>${runRowsMore}</tbody></table></details>` : ""}` : '<p class="empty">No graph runs recorded.</p>'}</div>
 </div></section>
 
 <section class="sec" aria-labelledby="lvs-h"><div class="wrap">
 <h2 id="lvs-h">Live, recorded, manual, not built</h2>
 <div class="panel"><table class="ledger lvs"><tbody>
 <tr><td>Guard code rules and the three trap blocks</td><td>Live, unit-tested</td></tr>
-<tr><td>Payment Check graph on the honest seller</td><td>Live; the pay above is recorded</td></tr>
+<tr><td>Payment Check, Link Check and Token Check graphs on the honest seller</td><td>Live; ${three ? `${esc(three.honest_paid)} of ${esc(three.honest.length)} recorded deployed runs paid` : "the pay above is recorded"}</td></tr>
+<tr><td>Token Check on the testnet asset</td><td>Live, answers unclear: no DEX market for this testnet asset</td></tr>
 <tr><td>Replay on /guard and the cards on the home page</td><td>Recorded, labelled</td></tr>
 <tr><td>Fool the Guard arena</td><td>Live on testnet, 1 cent entry; payouts manual</td></tr>
 <tr><td>Counters on /stats</td><td>Live, in memory, reset on restart</td></tr>
@@ -197,5 +176,6 @@ ${siteHeader("proof")}
 </div></section>
 </main>
 ${siteFooter()}
+<script>${SHARED_JS}</script>
 </body></html>`;
 }
