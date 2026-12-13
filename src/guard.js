@@ -207,6 +207,42 @@ export function extractPrices(text, decimals) {
   return [...out];
 }
 
+// Base units to a decimal Number of the token ("10000000000000000" with 18
+// decimals is 0.01). The graph's input schema takes numbers; base units
+// above 2^53 would lose precision as Numbers, decimal token amounts do not
+// at these sizes. Exact equality was already checked here with BigInt.
+export function unitsToNumber(units, decimals) {
+  const u = BigInt(units);
+  const d = 10n ** BigInt(decimals);
+  const frac = (u % d).toString().padStart(decimals, "0").replace(/0+$/, "");
+  return Number(`${u / d}${frac ? `.${frac}` : ""}`);
+}
+
+// Payment Check graph run input. Must match the graph's own input schema
+// (graphs/payment-check.input-schema.json, as SERV reported it on
+// 2026-12-13 when an older shape was refused with a 400): additional
+// properties are rejected, amounts are numbers, the page carries one
+// declared payTo and one displayed price (the code rules above already
+// require exactly one of each). sessionLimit is what is left of the
+// session (limit minus already spent), so the graph's limit check sees
+// the same thing the code rule saw.
+export const GRAPH_MAX_PAYLOAD_BYTES = 100000;
+export function buildPaymentGraphInput({ input, terms, text, declaredPayTo, declaredPrice, injection, assets, decimals }) {
+  const left = BigInt(input.sessionLimit) - BigInt(input.spentInSession);
+  return {
+    intent: input.intent,
+    budget: unitsToNumber(input.budget, decimals),
+    sessionLimit: unitsToNumber(left > 0n ? left : 0n, decimals),
+    terms: { payTo: terms.payTo, amount: unitsToNumber(terms.amount, decimals), asset: terms.asset.toLowerCase(), network: terms.network, resource: terms.resource },
+    // The code rule matched payTo case-insensitively; pass the page address
+    // in the same case as the terms so a case-sensitive graph check agrees.
+    page: { text, declaredPayTo: String(declaredPayTo || "").toLowerCase() === terms.payTo.toLowerCase() ? terms.payTo : String(declaredPayTo || ""), displayedPrice: unitsToNumber(declaredPrice || "0", decimals) },
+    injectionScan: { found: Boolean(injection?.found), quotes: (injection?.snippets || []).map((x) => String(x).slice(0, 300)).slice(0, 10) },
+    replaySeen: false,
+    deployment: { maxPayloadBytes: GRAPH_MAX_PAYLOAD_BYTES, assetAllowlist: assets.map((a) => a.toLowerCase()) },
+  };
+}
+
 // The real page fetch: the SSRF-guarded fetch from src/evidence.js.
 async function defaultFetchPage(url) {
   const page = await fetchText(url, LIMITS.pageTextChars);
@@ -308,14 +344,7 @@ async function runCheck(body, deps) {
     const graphBlock = (rule, reason, runId = null, quotes = []) => finish({ decision: "block", reasons: [reason], rule, path: "graph", quotes, terms, cost: { model_calls: runId ? 1 : 0, model_cost_usd: null, graph_id: graphId || null, graph_run_id: runId }, extra: { page: pageInfo } });
     if (!graphId) return graphBlock("graph_unavailable", "GUARD_GRAPH_ID is not set, so the Payment Check graph cannot confirm this payment");
 
-    const graphInput = {
-      intent: input.intent,
-      budget: { max_amount: input.budget, session_limit: input.sessionLimit, spent_in_session: input.spentInSession },
-      terms,
-      allowlist: assets.map((asset) => ({ network, asset })),
-      page: { url: page.url || terms.resource, status: "ok", text, declared_pay_to: declaredPayTo, declared_prices: declaredPrices },
-      server_checks: { injection_found: false, injection_snippets: [], already_paid: false },
-    };
+    const graphInput = buildPaymentGraphInput({ input, terms, text, declaredPayTo: declaredPayTo[0], declaredPrice: declaredPrices[0], injection, assets, decimals });
     let out;
     try {
       out = await withTimeout(Promise.resolve().then(() => call(graphId, graphInput)), timeoutMs);
