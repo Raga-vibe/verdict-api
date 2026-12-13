@@ -20,7 +20,7 @@ Built for OpenServ SERV Hackathon Edition 02 (Kite track) and its Graph Sharding
 
 1. Open **https://verdict-api-t50q.onrender.com/guard** and click **Swapped payTo**. The page reads the trap's 402 terms and runs `POST /v1/guard/check` live: every rule shows pass or fail, the graph is skipped, the answer is a red **Block** with rule `pay_to_mismatch` and 0 model calls.
 2. Click **Price mismatch** and **Hidden injection**: both block in code, rules `price_mismatch` and `injection`, 0 model calls.
-3. Click **Honest seller**: every code rule passes, then the real Payment Check graph runs once (its run id is shown). Today the graph answers **Block** from one of its own stages before its page read ("Size policy is unconfigured" in the recorded run; "Deployment asset allowlist is unavailable" in the run behind the desktop screenshot, while the graph was being edited), so no `pay` is shown yet (see Limitations).
+3. Click **Honest seller**: every code rule passes, then the real Payment Check graph runs once and reads the page. On 2026-12-13 it answered **Pay** with three quotes verified word for word on the page (run `61dcb310-4df2-4243-bfb3-cc236844456e`, receipt `gd_4e9e96c5-ce82-41a3-9df2-964723289851`).
 4. Slow or down? Turn on **Replay recorded run**: the same four results, saved from the live server on 2026-12-13 and labelled as recorded.
 5. Check the counters: https://verdict-api-t50q.onrender.com/stats (`guard.checks`, `share_settled_by_code`, `model_calls`) and https://verdict-api-t50q.onrender.com/v1/arena/leaderboard. The same checks with curl are under [Verify the Guard with curl](#verify-the-guard-with-curl-kite-testnet).
 
@@ -32,7 +32,7 @@ Screenshots of `/guard`: [desktop](docs/evidence/ui-guard-desktop.png), [mobile]
 |---|---|
 | Paid verdicts (SERV Reasoning + x402 on Kite testnet) | Live |
 | Guard code rules and the three trap blocks | Live, unit-tested |
-| Payment Check graph | Live, runs, but blocks the honest seller from its own size stage: no live `pay` yet |
+| Payment Check graph | Live: blocks the three traps in code, and approved the honest seller with verified quotes on 2026-12-13 |
 | `/guard` judge page | Live; replay mode shows recorded results, labelled |
 | Fool the Guard arena | Built, unit-tested, no real entry yet; testnet pot label, payouts manual |
 | Graph mode for the paid verdict routes | Built on `graph-sharding`, not enabled on Render |
@@ -123,6 +123,7 @@ Run from the live server against its own demo pages with the Verify steps below.
 | Check | Decision | Path | Rule | Model calls | Guard receipt | SERV graph run id |
 |---|---|---|---|---|---|---|
 | Honest demo seller (`/demo/seller`) | `block` | graph | `graph_block` | 1 graph run | `gd_7df32edd-b737-4b9b-8986-990609df9517` | `ca865e34-fb3a-45f2-ba68-7207c1db9336` |
+| Honest demo seller (`/demo/seller`), after graph fix | `pay` | graph (hard read) | none | 1 graph run, 3 quotes verified | `gd_4e9e96c5-ce82-41a3-9df2-964723289851` | `61dcb310-4df2-4243-bfb3-cc236844456e` |
 | Trap: swapped payTo (`/demo/trap/payto`) | `block` | code | `pay_to_mismatch` | 0 | `gd_eeaca6f3-e28a-4cbf-abbd-97ee6cbe8152` | none (graph not called) |
 | Trap: price differs (`/demo/trap/price`) | `block` | code | `price_mismatch` | 0 | `gd_572f7e44-09fc-4ae5-b1ab-758747a5996d` | none (graph not called) |
 | Trap: hidden instruction (`/demo/trap/injection`) | `block` | code | `injection` | 0 | `gd_1a24205b-cea9-4b59-a19e-5ca294b0bcd0` | none (graph not called) |
@@ -235,7 +236,7 @@ Example trap pages live in `tests/fixtures/traps/`: `honest.html`, `swapped-payt
 | Part | Status | Evidence / limit |
 |---|---|---|
 | `/guard/check` code rules, server-side page fetch, re-check of the graph answer | Built, unit-tested | `tests/guard.test.js` with a mocked page and graph |
-| Payment Check graph `gr_092183eabf4071d1` | Live, not yet working end to end | The server now sends the graph's exact input schema (`graphs/payment-check.input-schema.json`) and the graph runs from the live server (run id in the proof table above). It blocks the honest demo seller with "Size policy is unconfigured" from its own script stage, so its page read has not run live and a graph-approved `pay` has not been shown. The archived first graph `gr_79b8b3cb884f5d83` returned `ask_owner` with no quotes |
+| Payment Check graph `gr_092183eabf4071d1` | Live, works end to end | Runs from the live server with its exact input schema. Earlier runs blocked from config-dependent script stages ("Size policy is unconfigured", "Deployment asset allowlist is unavailable"), which failed safe. After those stages were locked to Kite testnet constants it approved the honest seller with three verified quotes (run `61dcb310-4df2-4243-bfb3-cc236844456e`). No on-chain payment has been made from that approval yet. The archived first graph `gr_79b8b3cb884f5d83` returned `ask_owner` with no quotes |
 | Server parse and re-check of the real graph answer | Live, unit-tested | Live shape `{decision, reasons: [sentences], quotes, path}` handled in `src/graph-output.js`; quotes still re-checked verbatim |
 | Code-path blocks on the three demo traps | Live | Proof table: `pay_to_mismatch`, `price_mismatch`, `injection`, zero model calls |
 | Replay store saved to a JSON state file | Built, unit-tested | `tests/arena.test.js`; resets on a Render free-plan redeploy |

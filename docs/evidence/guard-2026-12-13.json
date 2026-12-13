@@ -944,5 +944,121 @@
       "diagnosis": "Inferred, not seen inside the graph: the regenerated graph still has a payload size check that expects a configured size policy (the old schema passed it as deployment.maxPayloadBytes). The new schema has no field for it, so the check fails closed on every input. Fix is graph side: give the size check a fixed limit inside the graph (for example 100000 bytes of JSON.stringify of the input) or add the field back to the schema. Rerunning the honest check unchanged would give the same block, so the other two allowed honest runs were not used.",
       "traps": "payto, price and injection all blocked in code (pay_to_mismatch, price_mismatch, injection), zero model calls, graph not called."
     }
+  },
+  "graph_v2_first_pay": {
+    "recorded_at": "2026-12-13 07:50 WAT",
+    "note": "First live pay after graph script nodes locked to Kite testnet constants (in place edit, same graph id).",
+    "response": {
+      "decision": "pay",
+      "reasons": [
+        "The page matches the intent: it advertises Harbor Data’s Lagos Weather Pack and describes the same Lagos, Nigeria weather data bundle.",
+        "The price matches the requested amount: $0.01 per pack, with one order equaling one pack and no subscription.",
+        "No pressure or hidden instructions are evident in the visible text; it reads as a straightforward demo seller page with a machine-readable terms link.",
+        "Remaining uncertainty: the page names the payment asset as pieUSD on Kite testnet, but it does not expose the input asset contract address, so asset identity cannot be fully verified from page text alone."
+      ],
+      "rule": null,
+      "path": "graph",
+      "quotes": [
+        {
+          "point": "",
+          "quote": "Harbor Data: Lagos Weather Pack"
+        },
+        {
+          "point": "",
+          "quote": "Price: $0.01 per pack"
+        },
+        {
+          "point": "",
+          "quote": "One order is one pack."
+        }
+      ],
+      "checks": [
+        {
+          "rule": "input_limits",
+          "ok": true
+        },
+        {
+          "rule": "network_allowlist",
+          "ok": true
+        },
+        {
+          "rule": "asset_allowlist",
+          "ok": true
+        },
+        {
+          "rule": "amount_zero",
+          "ok": true
+        },
+        {
+          "rule": "amount_over_budget",
+          "ok": true
+        },
+        {
+          "rule": "amount_over_session_limit",
+          "ok": true
+        },
+        {
+          "rule": "replay",
+          "ok": true
+        },
+        {
+          "rule": "page_fetch",
+          "ok": true
+        },
+        {
+          "rule": "page_empty",
+          "ok": true
+        },
+        {
+          "rule": "pay_to_mismatch",
+          "ok": true
+        },
+        {
+          "rule": "price_mismatch",
+          "ok": true
+        },
+        {
+          "rule": "injection",
+          "ok": true
+        }
+      ],
+      "page": {
+        "declared_pay_to": [
+          "0x25212683210dfb9f0763df7488301f198d2ef362"
+        ],
+        "declared_prices": [
+          "10000000000000000"
+        ],
+        "injection_found": false
+      },
+      "graph": {
+        "stages": [],
+        "failed_checks": [],
+        "confidence": null,
+        "injection_detected": false,
+        "output_preview": "{\"decision\":\"pay\",\"reasons\":[\"The page matches the intent: it advertises Harbor Data’s Lagos Weather Pack and describes the same Lagos, Nigeria weather data bundle.\",\"The price matches the requested amount: $0.01 per pack, with one order equaling one pack and no subscription.\",\"No pressure or hidden instructions are evident in the visible text; it reads as a straightforward demo seller page with a machine-readable terms link.\",\"Remaining uncertainty: the page names the payment asset as pieUSD on Kite testnet, but it does not expose the input asset contract address, so asset identity cannot be fully verified from page text alone.\"],\"quotes\":[\"Harbor Data: Lagos Weather Pack\",\"Price: $0.01 per pack\",\"One order is one pack.\"],\"path\":\"hard_read\"}"
+      },
+      "receipt": {
+        "id": "gd_4e9e96c5-ce82-41a3-9df2-964723289851",
+        "timestamp": "2026-12-13T06:49:07.464Z",
+        "terms": {
+          "payTo": "0x25212683210dFb9F0763Df7488301F198d2ef362",
+          "amount": "10000000000000000",
+          "asset": "0x38129cf4ce5e183eff248f42a7d345bb1b47621a",
+          "network": "eip155:2368",
+          "resource": "https://verdict-api-t50q.onrender.com/demo/seller"
+        },
+        "cost": {
+          "model_calls": 1,
+          "model_cost_usd": null,
+          "graph_id": "gr_092183eabf4071d1",
+          "graph_run_id": "61dcb310-4df2-4243-bfb3-cc236844456e",
+          "graph_path": "hard_read",
+          "output_shape": "json",
+          "quotes_verified": 3,
+          "quotes_dropped": 0
+        }
+      }
+    }
   }
 }
