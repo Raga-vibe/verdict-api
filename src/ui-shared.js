@@ -110,6 +110,8 @@ export const BASE_CSS = `
   --sans:"Red Hat Text",system-ui,-apple-system,"Segoe UI",sans-serif;
   --display:"Red Hat Display","Red Hat Text",system-ui,sans-serif;
   --ease:cubic-bezier(.2,.7,.2,1);
+  /* The official OpenServ SVGs (assets/brand) fill with this exported token; keep it. */
+  --token-04f0931d-88bb-4a72-90c0-947f6d596936:#ffffff;
   color-scheme:dark;
 }
 *{box-sizing:border-box}

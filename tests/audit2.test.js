@@ -156,3 +156,12 @@ test("replay mode on a scenario with no recorded run says so instead of reportin
   assert.match(p, /No recorded run for '\+h\(card\.querySelector\("h3"\)\.textContent\)\+' yet\. Turn off Replay recorded run to check it live\./);
   assert.doesNotMatch(p, /no recorded run for this seller/);
 });
+
+test("every CSS variable the inlined brand SVGs fill with is defined", async () => {
+  const fs = await import("node:fs");
+  const { BASE_CSS } = await import("../src/ui-shared.js");
+  for (const f of fs.readdirSync(new URL("../assets/brand/", import.meta.url)).filter((n) => n.endsWith(".svg"))) {
+    const svg = fs.readFileSync(new URL(`../assets/brand/${f}`, import.meta.url), "utf8");
+    for (const [, v] of svg.matchAll(/var\((--[\w-]+)/g)) assert.match(BASE_CSS, new RegExp(`${v}:`), `${f} uses ${v}, which the page CSS must define`);
+  }
+});
