@@ -15,7 +15,8 @@
 // - the decision object wrapped one or two levels down under a single key
 //   such as output, result, response, final, final_response or a step name
 // - fields the graph put under checks (path, stages) rather than top level
-// - the live Payment Check graph gr_79b8b3cb884f5d83 (first run from this
+// - the first live Payment Check graph (archived, replaced by gr_092183eabf4071d1;
+//   first run from this
 //   server, 2026-12-13): {"decision":"ask_owner","reasons":["...","..."],
 //   "quotes":[],"path":"code"}. reasons are plain sentences, quotes is a
 //   separate list (strings or {point, quote}), path is top level.
