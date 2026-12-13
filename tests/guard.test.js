@@ -231,3 +231,41 @@ test("POST /guard/check: bad input is a 400, a code block is a 200 block, GET is
   const get = await fetch(base + "/guard/check");
   assert.equal(get.status, 405);
 });
+
+// The real Payment Check graph refuses any input that does not match its
+// schema (SERV answered 400 on 2026-12-13 to the older shape). The schema
+// is saved as SERV reported it; this checks what the server sends.
+test("graph input matches the Payment Check graph's input schema", async () => {
+  const fs = await import("node:fs");
+  const schema = JSON.parse(fs.readFileSync(new URL("../graphs/payment-check.input-schema.json", import.meta.url), "utf8"));
+  const errs = [];
+  const check = (sch, v, at) => {
+    const t = sch.type;
+    const ok = t === "object" ? v !== null && typeof v === "object" && !Array.isArray(v)
+      : t === "array" ? Array.isArray(v)
+      : t === "integer" ? Number.isInteger(v)
+      : t === "number" ? typeof v === "number" && Number.isFinite(v)
+      : typeof v === t;
+    if (!ok) { errs.push(`${at}: must be ${t}`); return; }
+    if (t === "object") {
+      for (const k of sch.required || []) if (!(k in v)) errs.push(`${at}.${k}: required`);
+      for (const [k, val] of Object.entries(v)) {
+        if (!sch.properties?.[k]) { if (sch.additionalProperties === false) errs.push(`${at}.${k}: not allowed`); continue; }
+        check(sch.properties[k], val, `${at}.${k}`);
+      }
+    }
+    if (t === "array" && sch.items) v.forEach((x, i) => check(sch.items, x, `${at}[${i}]`));
+  };
+  let sent;
+  const spy = async (id, input) => { sent = input; return { text: JSON.stringify({ decision: "pay", reasons: [{ point: "p", quote: REAL_QUOTE }] }), runId: "r" }; };
+  const r = await checkPayment(request({ spentInSession: "20000000000000000" }), deps({ callGraph: spy }));
+  assert.equal(r.decision, "pay");
+  check(schema, sent, "input");
+  assert.deepEqual(errs, []);
+  assert.equal(sent.terms.amount, 0.03);
+  assert.equal(sent.page.displayedPrice, 0.03);
+  assert.equal(sent.budget, 0.05);
+  assert.equal(sent.sessionLimit, 0.08, "session limit minus already spent");
+  assert.equal(sent.page.declaredPayTo, SELLER);
+  assert.ok(Buffer.byteLength(JSON.stringify({ ...sent, deployment: undefined })) <= sent.deployment.maxPayloadBytes);
+});

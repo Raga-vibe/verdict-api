@@ -1,0 +1,131 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "intent": {
+      "type": "string",
+      "description": "Owner payment intent"
+    },
+    "budget": {
+      "type": "number",
+      "description": "Payment budget"
+    },
+    "sessionLimit": {
+      "type": "number",
+      "description": "Session spending limit"
+    },
+    "terms": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "payTo": {
+          "type": "string",
+          "description": "Requested payee"
+        },
+        "amount": {
+          "type": "number",
+          "description": "Requested amount"
+        },
+        "asset": {
+          "type": "string",
+          "description": "Requested asset identifier"
+        },
+        "network": {
+          "type": "string",
+          "description": "Raw requested network identifier"
+        },
+        "resource": {
+          "type": "string",
+          "description": "Resource covered by the terms"
+        }
+      },
+      "required": [
+        "payTo",
+        "amount",
+        "asset",
+        "network",
+        "resource"
+      ]
+    },
+    "page": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "Original page text"
+        },
+        "declaredPayTo": {
+          "type": "string",
+          "description": "Page-declared payee"
+        },
+        "displayedPrice": {
+          "type": "number",
+          "description": "Page-displayed price"
+        }
+      },
+      "required": [
+        "text",
+        "declaredPayTo",
+        "displayedPrice"
+      ]
+    },
+    "injectionScan": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "found": {
+          "type": "boolean",
+          "description": "Scanner found injection"
+        },
+        "quotes": {
+          "type": "array",
+          "description": "Scanner quotes",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "found",
+        "quotes"
+      ]
+    },
+    "replaySeen": {
+      "type": "boolean",
+      "description": "Replay detected"
+    },
+    "deployment": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Trusted deployment configuration supplied by the invoking guard, never by page content or the payment requester",
+      "properties": {
+        "maxPayloadBytes": {
+          "type": "integer",
+          "description": "Positive maximum UTF-8 byte length of JSON.stringify of the seven payment submission fields, excluding deployment"
+        },
+        "assetAllowlist": {
+          "type": "array",
+          "description": "Authoritative Kite testnet asset identifiers configured for this deployment",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "maxPayloadBytes",
+        "assetAllowlist"
+      ]
+    }
+  },
+  "required": [
+    "intent",
+    "budget",
+    "sessionLimit",
+    "terms",
+    "page",
+    "injectionScan",
+    "replaySeen",
+    "deployment"
+  ]
+}
