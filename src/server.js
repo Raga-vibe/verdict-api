@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import { config, PRICES, API_VERSION } from "./config.js";
 import { requirePayment, requireArenaPayment, arenaTerms, paymentTerms, rateLimitExceeded, ARENA_PRICE_CENTS } from "./payment.js";
-import { checkPayment, validateGuardInput, guardMetrics } from "./guard.js";
+import { checkPayment, validateGuardInput, guardMetrics, graphBudget } from "./guard.js";
 import { kiteNetworkStatus, kitescanTx, kitescanToken } from "./kite-network.js";
 import { createArena, ArenaError } from "./arena.js";
 import { mountDemoRoutes } from "./demo-seller.js";
@@ -578,7 +578,7 @@ app.get("/stats", async (req, res) => {
   });
   // Guard cost metric (in memory, resets on restart) and an arena summary.
   const board = arena().leaderboard();
-  const guard = { ...guardMetrics.snapshot(), arena: { entries: board.entries, traps_caught: board.traps_caught, traps_won: board.traps_won }, state_persistent: sharedState().isPersistent() };
+  const guard = { ...guardMetrics.snapshot(), graph_budget: { max_checks_per_hour: graphBudget.max(), used_last_hour: graphBudget.used(), note: "Checks that reached the SERV graphs in the last hour. Past the cap a check blocks in code with rule graph_budget. In memory, resets on restart." }, arena: { entries: board.entries, traps_caught: board.traps_caught, traps_won: board.traps_won }, state_persistent: sharedState().isPersistent() };
   // Kite network panel: chain id, RPC reachability and latest block
   // (src/kite-network.js, cached 15 s). Never fails /stats.
   let kite;

@@ -110,3 +110,10 @@ test("/stats validates paging and never exposes raw input or timing", async () =
     assert.ok(String(x.subject).length <= 140);
   }
 });
+
+test("/stats reports the Guard's hourly SERV graph budget", async () => {
+  const s = await (await fetch(base + "/stats")).json();
+  assert.equal(typeof s.guard.graph_budget.max_checks_per_hour, "number");
+  assert.ok(s.guard.graph_budget.max_checks_per_hour > 0);
+  assert.equal(typeof s.guard.graph_budget.used_last_hour, "number");
+});

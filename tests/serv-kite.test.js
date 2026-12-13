@@ -353,6 +353,32 @@ test("kiteNetworkStatus: reachable RPC gives chain id and latest block, then cac
   resetKiteNetworkCache();
 });
 
+test("kiteNetworkStatus: a stale reading is served at once while one refresh runs; too old waits", async () => {
+  resetKiteNetworkCache();
+  let t = 1_000_000;
+  let calls = 0;
+  let release;
+  const block = (n) => ({ ok: true, json: async () => [{ id: 1, result: "0x940" }, { id: 2, result: `0x${n.toString(16)}` }] });
+  const fast = async () => { calls += 1; return block(100); };
+  const first = await kiteNetworkStatus({ fetchImpl: fast, now: () => t });
+  assert.equal(first.latest_block, 100);
+  t += 20_000;
+  const slow = () => { calls += 1; return new Promise((r) => { release = () => r(block(200)); }); };
+  const stale = await kiteNetworkStatus({ fetchImpl: slow, now: () => t });
+  assert.equal(stale.latest_block, 100, "stale value returned without waiting");
+  const again = await kiteNetworkStatus({ fetchImpl: slow, now: () => t });
+  assert.equal(again.latest_block, 100);
+  assert.equal(calls, 2, "one background refresh, not one per call");
+  release();
+  await new Promise((r) => setTimeout(r, 10));
+  const fresh = await kiteNetworkStatus({ fetchImpl: slow, now: () => t });
+  assert.equal(fresh.latest_block, 200);
+  t += 10 * 60_000;
+  const waited = await kiteNetworkStatus({ fetchImpl: fast, now: () => t });
+  assert.equal(waited.latest_block, 100, "older than 5 minutes: waits for a fresh reading");
+  resetKiteNetworkCache();
+});
+
 test("kiteNetworkStatus: unreachable RPC or a bad answer is reported, never thrown", async () => {
   resetKiteNetworkCache();
   const down = await kiteNetworkStatus({ fetchImpl: async () => { throw new Error("ECONNREFUSED"); } });
