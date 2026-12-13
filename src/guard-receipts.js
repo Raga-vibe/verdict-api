@@ -5,9 +5,10 @@
 // the arena entries (src/state.js). GET /v1/guard/receipts?limit=50 reads
 // it back, so the evidence can be exported before a redeploy.
 //
-// On Render's free plan the disk resets on every redeploy, so this list
-// survives restarts of one deploy only. That is documented, not hidden:
-// the endpoint answers `persistent` and `resets_on_redeploy`.
+// The file sits under DATA_DIR and is loaded at server start. On Render's
+// free plan the disk is ephemeral, so without an attached disk this list
+// survives restarts of one deploy only. The endpoint answers `persistent`,
+// `resets_on_redeploy` and `data_dir_set`.
 //
 // The summary keeps no secrets and no caller free text: no intent, no
 // reasons, no page text, and the resource URL is cut to origin + path

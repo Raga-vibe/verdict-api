@@ -133,6 +133,7 @@ export function createReplayStore({ state = null } = {}) {
 // the disk.
 let defaultStore = null;
 const liveStore = () => (defaultStore ||= createReplayStore({ state: sharedState() }));
+export const liveReplayStore = liveStore;
 
 // ---------------------------------------------------------------------------
 // Guard cost metric (Graph Sharding proof): in-memory counters of checks by

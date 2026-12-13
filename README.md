@@ -103,7 +103,7 @@ Unit tests check the server's rules, not the models. The live runs above check t
 | `/guard` replay mode | Simulated (recorded, labelled) |
 | Fool the Guard arena | Partially built: 0 real entries, payouts manual |
 | Kite Passport session spend | Not built |
-| Guard receipts, replay keys, arena entries | Saved to a state file, see Limitations |
+| Guard receipts, replay keys, arena entries, verdict receipts | Saved under `DATA_DIR`, loaded at start, see Limitations |
 | Rate limit and counters | Live, in memory, reset on restart |
 
 ## Limitations
@@ -112,7 +112,8 @@ Unit tests check the server's rules, not the models. The live runs above check t
 - Honest seller tested on one seller page we wrote.
 - One on-chain payment so far: 0.01 native KITE. The buyer signs with a plain testnet key; Kite Passport is not built.
 - Token Check cannot judge the testnet asset (no DEX market).
-- State resets on every Render redeploy. Rate limit and counters live in memory.
+- Saved data (receipts, replay keys, arena entries) is written to files under `DATA_DIR` with atomic writes and loaded at start. On Render's free tier the disk is ephemeral: it resets on every redeploy unless a persistent disk is attached and `DATA_DIR` points at it. Without a disk, export `GET /v1/guard/receipts` before a redeploy.
+- Rate limit, SERV hourly cap and counters live in memory and reset on restart.
 - Each honest check costs about $0.03 of SERV credit (estimate).
 
 ## Roadmap

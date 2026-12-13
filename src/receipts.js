@@ -1,11 +1,16 @@
 import fs from "node:fs";
 import crypto from "node:crypto";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
-// RECEIPTS_FILE moves the log (tests point it at a temp file).
-const FILE = process.env.RECEIPTS_FILE ? path.resolve(process.env.RECEIPTS_FILE) : new URL("../data/receipts.jsonl", import.meta.url);
-const DIR = process.env.RECEIPTS_FILE ? path.dirname(FILE) : new URL("../data", import.meta.url);
+import { dataDir } from "./state.js";
+
+// The log lives at DATA_DIR/receipts.jsonl (src/state.js); RECEIPTS_FILE
+// moves it (tests point it at a temp file).
+export function receiptsFilePath(env = process.env) {
+  return env.RECEIPTS_FILE ? path.resolve(env.RECEIPTS_FILE) : path.join(dataDir(env), "receipts.jsonl");
+}
+const FILE = receiptsFilePath();
+const DIR = path.dirname(FILE);
 
 // Parsed receipts, kept in memory and re-read only when the file changes
 // (size or mtime). /stats used to read and parse the whole log on every
@@ -36,7 +41,7 @@ export function updateReceipt(id, patch) {
   // Write to a temp file and rename over the log, so a crash mid-write
   // leaves the old log intact instead of a truncated one (the same pattern
   // as src/state.js).
-  const tmp = `${typeof FILE === "string" ? FILE : fileURLToPath(FILE)}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+  const tmp = `${FILE}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
   try {
     fs.writeFileSync(tmp, lines.join("\n") + "\n");
     fs.renameSync(tmp, FILE);
