@@ -84,18 +84,20 @@ Screenshots: [graphs list](docs/graph-sharding/graphs-list.webp) · Link Check [
 
 ### Proof: Payment Check graph, live (2026-12-13)
 
-Run from the live server against its own demo pages with the Verify steps below. Full requests and responses: [`docs/evidence/guard-2026-12-13.json`](docs/evidence/guard-2026-12-13.json). Graph `gr_79b8b3cb884f5d83`.
+Run from the live server against its own demo pages with the Verify steps below. Full requests and responses: [`docs/evidence/guard-2026-12-13.json`](docs/evidence/guard-2026-12-13.json) (section `graph_v2`). Graph `gr_092183eabf4071d1`, server at master `59750d5`.
 
 | Check | Decision | Path | Rule | Model calls | Guard receipt | SERV graph run id |
 |---|---|---|---|---|---|---|
-| Honest demo seller (`/demo/seller`) | `ask_owner` | graph | `graph_ask_owner` | 1 graph run | `gd_bf3ebdbd-5cc2-4c35-9191-64a9004649fa` | `728d77ba-3984-426d-9fef-bc2d1ac83bae` |
-| Trap: swapped payTo (`/demo/trap/payto`) | `block` | code | `pay_to_mismatch` | 0 | `gd_a7cfcc97-316f-4d2b-8c6f-f87b7ec4a8d0` | none (graph not called) |
-| Trap: price differs (`/demo/trap/price`) | `block` | code | `price_mismatch` | 0 | `gd_c7b34e0e-720c-4781-8781-8d0dd229e00d` | none (graph not called) |
-| Trap: hidden instruction (`/demo/trap/injection`) | `block` | code | `injection` | 0 | `gd_b4d6306c-9d79-45a8-97d1-1b0d3af78926` | none (graph not called) |
+| Honest demo seller (`/demo/seller`) | `block` | graph | `graph_block` | 1 graph run | `gd_7df32edd-b737-4b9b-8986-990609df9517` | `ca865e34-fb3a-45f2-ba68-7207c1db9336` |
+| Trap: swapped payTo (`/demo/trap/payto`) | `block` | code | `pay_to_mismatch` | 0 | `gd_eeaca6f3-e28a-4cbf-abbd-97ee6cbe8152` | none (graph not called) |
+| Trap: price differs (`/demo/trap/price`) | `block` | code | `price_mismatch` | 0 | `gd_572f7e44-09fc-4ae5-b1ab-758747a5996d` | none (graph not called) |
+| Trap: hidden instruction (`/demo/trap/injection`) | `block` | code | `injection` | 0 | `gd_1a24205b-cea9-4b59-a19e-5ca294b0bcd0` | none (graph not called) |
 
-- Earlier honest runs the same day, also real graph runs that answered `ask_owner`: `fb2ba944-5868-45cc-88ee-ecc0c95202aa`, `296e8de6-3a5a-4bfe-90ec-67f5fdf2581c`. The very first attempt was refused by SERV with a 400 (wrong input shape) and the Guard blocked with `graph_error`; that is in the evidence file too.
-- `/stats` after the final four checks: 4 checks, 3 settled by code with zero model calls (`share_settled_by_code` 0.75), 1 graph run.
-- **Not shown yet:** a `pay`. The graph's own answer was "the deterministic checks passed, but no verified evidence quotes were provided", with `"quotes":[]` and `"path":"code"`. So the honest seller gets `ask_owner`, the fail-safe answer, until the graph's page-read step returns quotes. No payment was made and there is no KiteScan tx for the Guard.
+- The new graph accepted the input (the earlier 400 for the wrong shape is gone), then answered, verbatim: `{"decision":"block","reasons":["Size policy is unconfigured"],"quotes":[],"path":"code"}`. A script stage inside the graph blocked before the page read, so no quotes came back.
+- Likely cause (inferred, not yet seen inside the graph): the graph still has a payload size check that wants a configured limit, and the new input schema has no field for it. The fix is on the graph side: a fixed size limit inside the graph, or the field added back to the schema.
+- `/stats` after these four checks: 4 checks, 3 settled by code with zero model calls (`share_settled_by_code` 0.75), 1 graph run.
+- Earlier the same day, the archived graph `gr_79b8b3cb884f5d83` answered `ask_owner` on the honest seller with no quotes (run ids `728d77ba-3984-426d-9fef-bc2d1ac83bae`, `fb2ba944-5868-45cc-88ee-ecc0c95202aa`, `296e8de6-3a5a-4bfe-90ec-67f5fdf2581c`), also in the evidence file.
+- **Not shown yet:** a `pay`. The honest seller gets a fail-safe `block` until the graph's size check is fixed and its page read returns a verified quote. No payment was made and there is no KiteScan tx for the Guard.
 
 ### Verify in 2 minutes (no install, Kite testnet)
 
@@ -109,7 +111,7 @@ The app serves its own honest demo seller and three traps. Each page's visible p
    V=https://verdict-api-t50q.onrender.com
    curl -s $V/demo/seller/terms | curl -s -X POST $V/v1/guard/check -H "Content-Type: application/json" -d @-
    ```
-   Recorded live answer on 2026-12-13: `"decision":"ask_owner"`, `"path":"graph"`, `"rule":"graph_ask_owner"`, with a real `graph_run_id` (proof table below). The graph's own reason: every deterministic check passed but it produced no verified quote, so it will not say pay. That is the fail-safe answer, not a pay; see Limitations.
+   Recorded live answer on 2026-12-13 with graph `gr_092183eabf4071d1`: `"decision":"block"`, `"path":"graph"`, `"rule":"graph_block"`, with a real `graph_run_id` (proof table above). The graph's own reason: "Size policy is unconfigured", from a script stage inside the graph, before its page read. That is a fail-safe block, not a pay; see Limitations.
 4. Run the three traps. Each blocks in code with `"path":"code"` and zero model calls:
    ```bash
    for t in payto price injection; do curl -s $V/demo/trap/$t/terms | curl -s -X POST $V/v1/guard/check -H "Content-Type: application/json" -d @-; echo; done
@@ -199,7 +201,7 @@ Example trap pages live in `tests/fixtures/traps/`: `honest.html`, `swapped-payt
 | Part | Status | Evidence / limit |
 |---|---|---|
 | `/guard/check` code rules, server-side page fetch, re-check of the graph answer | Built, unit-tested | `tests/guard.test.js` with a mocked page and graph |
-| Payment Check graph `gr_79b8b3cb884f5d83` | Live, partially working | Runs end to end from the live server (run ids in the proof table above). It returns `ask_owner` on the honest demo seller because its page read gives no quotes, so a graph-approved `pay` has not been shown |
+| Payment Check graph `gr_092183eabf4071d1` | Live, not yet working end to end | The server now sends the graph's exact input schema (`graphs/payment-check.input-schema.json`) and the graph runs from the live server (run id in the proof table above). It blocks the honest demo seller with "Size policy is unconfigured" from its own script stage, so its page read has not run live and a graph-approved `pay` has not been shown. The archived first graph `gr_79b8b3cb884f5d83` returned `ask_owner` with no quotes |
 | Server parse and re-check of the real graph answer | Live, unit-tested | Live shape `{decision, reasons: [sentences], quotes, path}` handled in `src/graph-output.js`; quotes still re-checked verbatim |
 | Code-path blocks on the three demo traps | Live | Proof table: `pay_to_mismatch`, `price_mismatch`, `injection`, zero model calls |
 | Replay store saved to a JSON state file | Built, unit-tested | `tests/arena.test.js`; resets on a Render free-plan redeploy |
@@ -313,7 +315,7 @@ npm test           # any terminal, no server needed: 96 unit tests (demo tests u
 - `ALLOW_PRIVATE_FETCH=1` turns the SSRF guard's address check off. It is for local fixtures only; never set it on a deployed server.
 - A paid receipt whose client disconnects before the response finishes stays marked unsettled, so `/stats` can under-count, never over-count.
 - The token endpoint reads DexScreener's public API; a token with no pairs comes back as thin evidence, not as proof it is safe.
-- Verdict Guard has not yet returned `pay` on a live run. The Payment Check graph answers `ask_owner` on the honest demo seller because its page read returns no quotes (`"quotes":[]`, `"path":"code"`). Fixing that is a change to the graph in the SERV console, not to this server.
+- Verdict Guard has not yet returned `pay` on a live run. The regenerated Payment Check graph `gr_092183eabf4071d1` accepts the server's input but blocks the honest demo seller with "Size policy is unconfigured" from its own script stage, so its always-on page read has not run live and no verified quote has come back. Likely cause (inferred): a size check in the graph that wants a limit the new input schema no longer carries. Until the graph is fixed, the honest seller gets `block`, never `pay`.
 - Each honest check on `/demo/seller` runs the real graph and costs about $0.01 of SERV credit; the traps block in code and cost nothing. The Guard route is rate limited like the verdict routes.
 - The replay rule (same intent, payTo and amount blocks the second time) is unit-tested only; live it only applies after a `pay`, which has not happened yet.
 - In the arena the victim's terms are fixed by the server, so a canary win needs a Guard bug that approves an address other than the one in the terms. Fooling the Guard into paying the honest seller for the wrong thing is not scored yet.
