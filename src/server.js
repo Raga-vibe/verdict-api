@@ -5,6 +5,7 @@ import express from "express";
 import { config, PRICES, API_VERSION } from "./config.js";
 import { requirePayment, requireArenaPayment, arenaTerms, paymentTerms, rateLimitExceeded, ARENA_PRICE_CENTS } from "./payment.js";
 import { checkPayment, validateGuardInput, guardMetrics } from "./guard.js";
+import { kiteNetworkStatus, kitescanTx, kitescanToken } from "./kite-network.js";
 import { createArena, ArenaError } from "./arena.js";
 import { mountDemoRoutes } from "./demo-seller.js";
 import { sharedState } from "./state.js";
@@ -208,7 +209,7 @@ function openapiDoc() {
       "/arena/terms": { get: { summary: "Arena entry x402 terms, free", responses: { 200: { description: "x402 v2 terms" } } } },
       "/demo/seller": { get: { summary: "Honest demo seller page (Kite testnet, sells nothing)", responses: { 200: { description: "HTML" } } } },
       "/demo/seller/terms": { get: { summary: "Matching x402 terms as a ready POST /v1/guard/check body, fresh order id each call", responses: { 200: { description: "Guard check body" } } } },
-      "/demo/trap/{kind}": { get: { summary: "Trap page: kind is payto, price or injection", responses: { 200: { description: "HTML" } } } },
+      "/demo/trap/{kind}": { get: { summary: "Trap page: kind is payto, price, injection or pressure (pressure passes every code rule; only the SERV graphs can catch it)", responses: { 200: { description: "HTML" } } } },
       "/demo/trap/{kind}/terms": { get: { summary: "Trap terms as a POST /v1/guard/check body", responses: { 200: { description: "Guard check body" } } } },
       "/arena/leaderboard": { get: { summary: "Arena leaderboard: traps caught, traps that won, cheapest catch, recent entries", responses: { 200: { description: "Leaderboard" } } } },
       "/dashboard": { get: { summary: "HTML earnings dashboard", responses: { 200: { description: "Dashboard page" } } } },
@@ -504,9 +505,18 @@ app.get("/proof", (req, res) => {
   res.type("html").send(proofHtml ||= proofPage());
 });
 
+// The Kite status source for /stats. Tests set app.locals.kiteStatus to a
+// stub; under node --test with no stub the RPC is not called at all, so
+// unit tests never touch the network.
+function kiteStatusFn() {
+  if (typeof app.locals.kiteStatus === "function") return app.locals.kiteStatus;
+  if (process.env.NODE_TEST_CONTEXT) return async () => ({ network: "Kite testnet", caip2: "eip155:2368", chain_id: config.kite.chainId, rpc_url: config.kite.rpcUrl, explorer: config.kite.explorer, asset: { symbol: "pieUSD", address: config.kite.asset, decimals: 18, kitescan: kitescanToken(config.kite.asset) }, rpc_reachable: null, note: "RPC not called under node --test" });
+  return kiteNetworkStatus;
+}
+
 // Earnings for the dashboard. ?limit= (default 10, max 50) and ?offset=
 // page through recent verdicts, newest first.
-app.get("/stats", (req, res) => {
+app.get("/stats", async (req, res) => {
   res.set("Cache-Control", "no-store");
   let limit = 10;
   let offset = 0;
@@ -562,13 +572,18 @@ app.get("/stats", (req, res) => {
       paid_cents: x.paid_cents,
       payment_mode: x.payment_mode === "x402" && x.settled === false ? "x402_unsettled" : x.payment_mode,
       tx: x.tx,
+      kitescan: kitescanTx(x.tx),
       subject: String(raw).slice(0, 140),
     };
   });
   // Guard cost metric (in memory, resets on restart) and an arena summary.
   const board = arena().leaderboard();
   const guard = { ...guardMetrics.snapshot(), arena: { entries: board.entries, traps_caught: board.traps_caught, traps_won: board.traps_won }, state_persistent: sharedState().isPersistent() };
-  res.json({ calls: r.length, paid_calls: paidCalls, earned_cents: earned, by_kind: byKind, by_verdict: byVerdict, earned_by_kind: earnedByKind, limit, offset, total: r.length, recent, guard });
+  // Kite network panel: chain id, RPC reachability and latest block
+  // (src/kite-network.js, cached 15 s). Never fails /stats.
+  let kite;
+  try { kite = await kiteStatusFn()(); } catch (e) { kite = { network: "Kite testnet", chain_id: config.kite.chainId, rpc_reachable: false, error: String(e?.message || e).slice(0, 200) }; }
+  res.json({ calls: r.length, paid_calls: paidCalls, earned_cents: earned, by_kind: byKind, by_verdict: byVerdict, earned_by_kind: earnedByKind, limit, offset, total: r.length, recent, guard, kite });
 });
 
 // Wrong method on a read-only path is a 405 with Allow, not a 404.

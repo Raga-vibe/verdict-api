@@ -49,6 +49,9 @@ export function summariseGuardResult(result) {
     graph_run_id: str(c.graph_run_id),
     graph_path: str(c.graph_path, 40),
     quotes_verified: num(c.quotes_verified),
+    graph_count: Array.isArray(r.serv_graphs) ? r.serv_graphs.length : 0,
+    serv_graphs: (Array.isArray(r.serv_graphs) ? r.serv_graphs : []).slice(0, 5).map((g) => ({ name: str(g?.name, 40), id: str(g?.id, 40), run_id: str(g?.run_id), result: str(g?.result, 30), cached: g?.cached === true })),
+    est_serv_cost_usd: num(c.est_serv_cost_usd),
   };
 }
 

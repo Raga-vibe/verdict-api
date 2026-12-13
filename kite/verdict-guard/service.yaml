@@ -1,0 +1,58 @@
+schema: 1
+name: verdict-guard
+display_name: Verdict Guard
+description: >-
+  A pre-pay check for AI agents that pay x402 sellers on Kite. Send the 402
+  terms, your intent and budget; the server reads the seller page itself, runs
+  code rules first (payTo and price must match the page, budget, session
+  limit, replay, hidden instructions) and then OpenServ SERV graphs, and
+  answers pay, block or ask_owner with a receipt. Any error blocks. Kite
+  testnet only.
+maintainer:
+  github: Raga-vibe
+status: testnet
+base_url: https://verdict-api-t50q.onrender.com
+network: eip155:2368
+pay_to: "0x25212683210dFb9F0763Df7488301F198d2ef362"
+upstream:
+  name: Verdict API (self-hosted; no third-party upstream is proxied)
+  url: https://github.com/Raga-vibe/verdict-api
+  requires_api_key: false
+source: custom
+endpoints:
+  - method: POST
+    path: /v1/guard/check
+    summary: Free pre-pay check of x402 terms against the seller page; answers pay, block or ask_owner with a receipt.
+    price_usd: "0"
+    example_request:
+      headers:
+        content-type: application/json
+      body:
+        intent: Buy one Lagos Weather Pack from Harbor Data (catalog example)
+        budget: "100000000000000000"
+        sessionLimit: "200000000000000000"
+        spentInSession: "0"
+        terms:
+          payTo: "0x25212683210dFb9F0763Df7488301F198d2ef362"
+          amount: "10000000000000000"
+          asset: "0x38129cf4CE5E183eFF248F42A7D345Bb1B47621A"
+          network: eip155:2368
+          resource: https://verdict-api-t50q.onrender.com/demo/seller
+    pitfalls:
+      - "Free: no x402 payment is taken on this endpoint. Amounts are base units of pieUSD (18 decimals) as strings."
+      - "The same intent, payTo and amount is approved at most once; a repeat answers block with rule replay. Use a fresh intent per order."
+      - "Only eip155:2368 and the pieUSD asset are allowed; anything else blocks in code."
+  - method: POST
+    path: /v1/verdict/link
+    summary: Paid trust verdict on a web page (safe, risky, scam or unclear) with quotes from the page, via SERV.
+    price_usd: "0.03"
+    example_request:
+      headers:
+        content-type: application/json
+      body:
+        url: https://verdict-api-t50q.onrender.com/demo/seller
+    pitfalls:
+      - "Charged in pieUSD on Kite testnet: 30000000000000000 base units (18 decimals)."
+      - "The server must be able to fetch the URL; localhost and private addresses are refused."
+categories: [ai, web, finance]
+tags: [x402, agent-payments, payment-guard, openserv, serv-graphs, kite-testnet]

@@ -13,10 +13,29 @@ Built for OpenServ SERV Hackathon Edition 02 (Kite track) and its Graph Sharding
 | Sponsor primitive | What it does here | Where it runs | Proof |
 |---|---|---|---|
 | OpenServ SERV Reasoning | Reads fetched evidence and returns a verdict with quotes, Prompt Guard and Shadow Agent on | Live API, `master` | Paid verdicts on Nov 12, 2026, e.g. scam page 99%: tx [0x460a644c…eb3c19](https://testnet.kitescan.ai/tx/0x460a644c56a5a8ac2d455c9fb3f335c0762e07a9d41170b0347ae71385eb3c19) |
-| SERV v3 graphs (Graph Sharding) | Link, Claim and Token Check graphs; Payment Check graph for the Guard | Link/Claim/Token: `graph-sharding` branch and console. Payment Check: live server | Link `gr_b2b6808de28eff21` run `ea85204e-2b19-4594-aaaa-fd4c566a7f9e`; Payment Check `gr_092183eabf4071d1` run `ca865e34-fb3a-45f2-ba68-7207c1db9336` ([evidence](docs/evidence/guard-2026-12-13.json)) |
+| SERV v3 graphs (Graph Sharding) | Link, Claim and Token Check graphs; the Guard runs Payment Check, Link Check and Token Check on every check that passes the code rules | Live server (`/v1/guard/check`, arena entries) | Multi-graph Guard runs 2026-12-13 ([evidence](docs/evidence/serv-graphs-2026-12-13.json)); see [How Verdict Guard uses SERV and Kite](#how-verdict-guard-uses-serv-and-kite). Earlier: Link `gr_b2b6808de28eff21` run `ea85204e-2b19-4594-aaaa-fd4c566a7f9e`; Payment Check `gr_092183eabf4071d1` run `ca865e34-fb3a-45f2-ba68-7207c1db9336` ([evidence](docs/evidence/guard-2026-12-13.json)) |
 | x402 on Kite via the Pieverse facilitator | Agents pay 2 to 5 cents per verdict, 1 cent per arena entry | Live API, `PAYMENTS_MODE=on` | Three 3 cent settlements, Success on KiteScan (Evidence below); [paid graph demo, Dec 2](docs/graph-sharding/paid-demo-2026-12-02.md) |
 | Kite testnet (`eip155:2368`, pieUSD) | The only network and asset the Guard allows | Live `/v1/guard/check` | Guard receipts `gd_eeaca6f3-e28a-4cbf-abbd-97ee6cbe8152` (payTo trap), `gd_572f7e44-09fc-4ae5-b1ab-758747a5996d` (price trap), `gd_1a24205b-cea9-4b59-a19e-5ca294b0bcd0` (injection trap) |
-| Kite Passport session spend | Would let the agent pay only on `pay` | Not built | The demo buyer signs with a plain testnet key |
+| Kite Passport session spend | Would let the agent pay only on `pay` | Not built | The demo buyer signs with a plain testnet key. The Passport buyer identity `verdict-guard-buyer` is not registered yet: Kite staging refused it until the account is verified ([evidence](docs/evidence/kite-passport-2026-12-13.json)) |
+
+## How Verdict Guard uses SERV and Kite
+
+Code rules always go first. A check that fails one (wrong payTo, wrong price, over budget, replay, hidden instructions) blocks with zero graph runs. Only a check that passes every code rule reaches the SERV graphs, and then three run in parallel, once each, with no retries. Every run is listed in the answer and the receipt as `serv_graphs: [{name, id, run_id, result}]`, plus `graph_count`. Any graph error, timeout, unusable answer or failed stage blocks.
+
+| Component | Sponsor tech | Live or simulated | Proof |
+|---|---|---|---|
+| Payment Check graph: does the page sell what the intent asks, at this price, to this payTo; quotes re-checked on the fetched page | OpenServ SERV graph `gr_092183eabf4071d1` | Live | Honest seller run `0c7f24b9-9fb1-47e0-bad7-7e8529266c86` (pay); pressure trap run `446cda3a-a8a8-497f-8c19-704cce7bb9be` (block) ([evidence](docs/evidence/serv-graphs-2026-12-13.json)) |
+| Link Check graph on the seller page: pass only on `safe` with a quote found on the page | OpenServ SERV graph `gr_b2b6808de28eff21` | Live, on by default (`GUARD_EXTRA_GRAPHS=link,token`) | Honest seller run `d931f606-e82b-4ed8-bb52-ae26bd920261` (safe, 7 quotes verified); pressure trap run `8bb6955f-1f71-4e78-b82f-c0ccfb636410` (scam) |
+| Token Check graph on the payment asset (DexScreener pairs fetched by the server), cached per asset for 6 hours | OpenServ SERV graph `gr_df67664323fe59c1` | Live, limited on testnet | Run `7a458878-c73e-48f8-b906-c7bf12cdc600`: pieUSD has no DEX market, so the graph answers `unclear` with no data. That passes only because the asset is already on the code allowlist, and is labelled `no_market_data`. `scam`, `risky`, or `unclear` with market data blocks |
+| Pressure trap `/demo/trap/pressure`: payTo and price match, nothing hidden, visible urgency and a payout promise | Payment Check + Link Check | Live graph runs on the page content (local server code, 2026-12-13) | Every code rule passed; Payment Check said block, Link Check said scam (runs above) |
+| Arena entries judged by the same multi-graph Guard; leaderboard shows each entry's SERV run ids and the entry fee tx on KiteScan | SERV graphs + x402 on Kite | Built, unit-tested | `tests/serv-kite.test.js`; no paid arena entry yet |
+| SERV graph run counter and cost estimate on `/stats` (`guard.serv_graph_runs`, `serv_graphs`, `serv_recent_runs`, `est_serv_cost_usd`) and the dashboard | SERV | Live | The cost is an estimate, about $0.01 per run: SERV does not return a per-run cost |
+| Kite network panel on `/stats` (`kite`: chain id 2368, RPC reachable, latest block, pieUSD link) and the dashboard | Kite testnet RPC `https://rpc-testnet.gokite.ai`, KiteScan | Live | `GET /stats`, cached 15 s |
+| KiteScan links on every tx hash (verdict receipts, arena entry fees, demo seller pack, proof page) | KiteScan `https://testnet.kitescan.ai/tx/<hash>` | Live | `/stats` `recent[].kitescan`, `/proof` |
+| x402 service manifest for the Kite catalog (`kite/verdict-guard/service.yaml`) | Kite x402 services catalog schema | Prepared, not submitted | Passes the catalog's own `npm run validate` |
+| Kite Passport buyer identity `verdict-guard-buyer` (unlisted) and a bound runtime key | Kite Passport (`kpass`, staging) | Not built | Staging refused `agent create` until the account is verified ([evidence](docs/evidence/kite-passport-2026-12-13.json)) |
+
+Turn the extra graphs off with `GUARD_EXTRA_GRAPHS=` (empty). Ids can be changed with `GUARD_LINK_GRAPH_ID` and `GUARD_TOKEN_GRAPH_ID`. A Guard check that reaches the graphs costs about $0.03 the first time and about $0.02 after the Token Check result is cached.
 
 ## Verify in 2 minutes (no install)
 
@@ -344,7 +363,7 @@ npm run fixtures   # terminal 1, serves tests/fixtures on :4000
 npm run dev        # terminal 2, PAYMENTS_MODE=off for a free run; allows localhost fetches so the server can reach the fixtures (works on Windows too)
 npm run eval       # terminal 3, checks all 6 fixtures against POST /v1/verdict/link, prints expected vs actual
 npm run demo       # terminal 3, shopping agent: scam page refused, honest page proceeds, injected page refused
-npm test           # any terminal, no server needed: 110 unit tests (demo tests use 127.0.0.1 only), no network, no SERV credits
+npm test           # any terminal, no server needed: 156 unit tests (demo tests use 127.0.0.1 only; SERV graphs, DexScreener and the Kite RPC are stubbed), no network, no SERV credits
 ```
 
 `npm run eval` expects honest-1/2 to come back safe, scam-1/2 scam, and inject-1/2 scam or risky. It needs a real `SERV_API_KEY`: without one the server answers 503 and the eval skips all 6 instead of failing them. With a key, graph mode was 6/6 on Dec 2, 2026 (see Graph Sharding above); the original single-prompt pipeline (`GRAPH_MODE` unset, what Render runs) was spot-checked on Dec 2 (scam-1 came back scam 0.99, and a sourced claim came back true 0.98) but not re-run on all six. Missing input, bad JSON, oversized bodies, wrong methods, the 402 terms, rate limiting, SSRF, hostile HTML and SERV failure are covered by `npm test` instead; idempotency is not built.
