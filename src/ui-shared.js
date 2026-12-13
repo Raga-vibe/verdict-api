@@ -110,7 +110,6 @@ export const BASE_CSS = `
   --sans:"Red Hat Text",system-ui,-apple-system,"Segoe UI",sans-serif;
   --display:"Red Hat Display","Red Hat Text",system-ui,sans-serif;
   --ease:cubic-bezier(.2,.7,.2,1);
-  --token-04f0931d-88bb-4a72-90c0-947f6d596936:#ffffff;
   color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -296,7 +295,8 @@ footer.site{border-top:1px solid var(--line);margin-top:24px;padding:56px 0 28px
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
   .js .dt.reveal tr.row{opacity:1;transform:none}
-}`;
+}
+@media print{.js .dt.reveal tr.row{opacity:1;transform:none}}`;
 
 const GH_ICON = `<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>`;
 
@@ -493,9 +493,12 @@ function reveal(table){
   if (R) { rows.forEach(function(r){ r.classList.add("in"); }); return; }
   (function next(){ if (i >= rows.length) return; rows[i++].classList.add("in"); setTimeout(next, 110); })();
 }
+// threshold 0: any visible pixel starts it. A ratio (it was 0.2) never
+// fires for a table taller than five viewports, so on a short screen the
+// rows stayed invisible.
 var io = "IntersectionObserver" in window ? new IntersectionObserver(function(es){
   es.forEach(function(e){ if (!e.isIntersecting) return; io.unobserve(e.target); if (e.target.matches("[data-to]")) tick(e.target); else reveal(e.target); });
-}, { threshold: 0.2 }) : null;
+}, { threshold: 0 }) : null;
 window.VG = {
   tick: function(el){ if (io) io.observe(el); else tick(el); },
   reveal: function(t){ if (io) io.observe(t); else reveal(t); },
@@ -503,6 +506,10 @@ window.VG = {
 };
 document.querySelectorAll("[data-to]").forEach(window.VG.tick);
 document.querySelectorAll("table.dt.reveal").forEach(window.VG.reveal);
+// On a narrow screen the nav is a side-scrolling strip; bring the current
+// page's link into view so it is never cut off at the right edge.
+var nav = document.querySelector(".top nav"), cur = nav && nav.querySelector('[aria-current="page"]');
+if (cur && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = Math.max(0, cur.offsetLeft - nav.offsetLeft - (nav.clientWidth - cur.offsetWidth) / 2);
 })();`;
 
 export function statCard({ to, suffix = "", text = null, label, sub = "", href = "", kite = false, dec = 0 }) {
