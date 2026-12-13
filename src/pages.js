@@ -847,6 +847,11 @@ export function dashboardPage() {
 <div class="panel"><h3>Fool the Guard arena</h3><p class="hint">Testnet pot only. Payouts are manual, not built.</p><div id="arena-sum">Loading...</div><p class="hint"><a href="/arena/leaderboard">Leaderboard JSON</a></p></div>
 </div>
 
+<div class="panels">
+<div class="panel"><h3>SERV graph runs</h3><p class="hint" id="serv-runs">Graph runs since restart: -</p><div id="serv-by-graph">Loading...</div><p class="hint" id="serv-recent"></p><p class="hint">Payment Check, Link Check and Token Check graphs on OpenServ SERV. Cost is an estimate (about $0.01 per run); SERV does not return a per-run cost. Token Check is cached per asset.</p></div>
+<div class="panel"><h3>Kite network</h3><div id="kite-net">Loading...</div><p class="hint">Kite testnet only. Read from the public RPC, cached 15 s.</p></div>
+</div>
+
 <h2 style="margin-top:32px">Recent verdicts</h2>
 <p class="sub">Newest first, with the reason SERV gave. Transaction links open on the Kite testnet explorer.</p>
 <div class="filters" role="group" aria-label="Filter verdicts">
@@ -1029,6 +1034,22 @@ function refresh() {
       bars(document.getElementById("guard-paths"), nz({ code: (bp.code || {}).checks || 0, read: (bp.read || {}).checks || 0, hard_read: (bp.hard_read || {}).checks || 0 }), { code: "#22c55e", read: "#60a5fa", hard_read: "#f59e0b" });
       var a = g.arena || {};
       bars(document.getElementById("arena-sum"), nz({ caught: a.traps_caught || 0, won: a.traps_won || 0 }), { caught: "#22c55e", won: "#ef4444" });
+    }
+    if (g) {
+      document.getElementById("serv-runs").textContent = "Graph runs since restart: " + (g.serv_graph_runs || 0) + " live, " + (g.serv_graph_cached_hits || 0) + " cached. Estimated cost $" + Number(g.est_serv_cost_usd || 0).toFixed(2);
+      var sg = g.serv_graphs || {}, runsBy = {};
+      Object.keys(sg).forEach(function (k) { runsBy[k] = (sg[k] || {}).runs || 0; });
+      bars(document.getElementById("serv-by-graph"), nz(runsBy), { payment_check: "#60a5fa", link_check: "#22c55e", token_check: "#f59e0b" });
+      var rr = (g.serv_recent_runs || []).slice(0, 3);
+      var sr = document.getElementById("serv-recent");
+      sr.textContent = rr.length ? "Latest run ids: " + rr.map(function (x) { return x.name + " " + String(x.run_id).slice(0, 8) + " (" + x.result + ")"; }).join(", ") : "";
+    }
+    var kn = s.kite || null, kel = document.getElementById("kite-net");
+    if (kn && kel) {
+      kel.textContent = "";
+      var rows = [["Chain id", String(kn.chain_id) + " (" + (kn.caip2 || "eip155:2368") + ")"], ["RPC", kn.rpc_reachable === true ? "reachable" + (kn.rpc_ms != null ? ", " + kn.rpc_ms + " ms" : "") : kn.rpc_reachable === false ? "not reachable" : "not checked"], ["Latest block", kn.latest_block != null ? String(kn.latest_block) : "-"]];
+      rows.forEach(function (r) { var d = document.createElement("div"); d.className = "row"; var k = document.createElement("span"); k.className = "k"; k.textContent = r[0]; var v = document.createElement("span"); v.className = "v"; v.textContent = r[1]; d.appendChild(k); d.appendChild(v); kel.appendChild(d); });
+      if (kn.asset && kn.asset.kitescan) { var d2 = document.createElement("div"); d2.className = "row"; var k2 = document.createElement("span"); k2.className = "k"; k2.textContent = "Asset"; var v2 = document.createElement("span"); v2.className = "v"; var aa = document.createElement("a"); aa.href = kn.asset.kitescan; aa.target = "_blank"; aa.rel = "noreferrer"; aa.textContent = "pieUSD " + String(kn.asset.address).slice(0, 10) + "\u2026"; v2.appendChild(aa); d2.appendChild(k2); d2.appendChild(v2); kel.appendChild(d2); }
     }
     setDashState("live", { time: lastGoodAt.toLocaleTimeString() });
     recentData = s.recent || [];

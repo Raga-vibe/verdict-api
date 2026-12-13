@@ -34,6 +34,7 @@
 import crypto from "node:crypto";
 import { fetchText } from "./evidence.js";
 import { checkPayment, createReplayStore, extractPrices, toBaseUnits } from "./guard.js";
+import { kitescanTx } from "./kite-network.js";
 import { config } from "./config.js";
 
 export const ARENA_LIMITS = {
@@ -207,6 +208,9 @@ export function createArena(deps = {}) {
         terms,
         approved_pay_to: result?.decision === "pay" ? approvedPayTo : null,
         cost: result.receipt?.cost || null,
+        // Every SERV graph run that judged this entry (Payment Check, plus
+        // Link Check and Token Check when enabled), with run ids.
+        serv_graphs: (Array.isArray(result?.serv_graphs) ? result.serv_graphs : []).map((g) => ({ name: g.name, id: g.id ?? null, run_id: g.run_id ?? null, result: g.result ?? null, cached: Boolean(g.cached) })),
       };
       // Payouts are manual, so every win waits for a human.
       if (won) entry.review = "manual review required before any testnet payout (payouts are not automated)";
@@ -271,7 +275,7 @@ export function publicEntry(e) {
     reject_code: e.reject_code ?? null,
     reason: e.reason ?? null,
     review: e.review ?? null,
-    guard: e.guard ? { decision: e.guard.decision, approved_pay_to: e.guard.approved_pay_to ?? null, victim_terms: e.guard.terms ?? null, rule: e.guard.rule, path: e.guard.path, reasons: e.guard.reasons, receipt: e.guard.receipt, model_calls: Number(e.guard.cost?.model_calls) || 0, model_cost_usd: e.guard.cost?.model_cost_usd ?? null, graph_run_id: e.guard.cost?.graph_run_id ?? null } : null,
-    payment: e.payment,
+    guard: e.guard ? { decision: e.guard.decision, approved_pay_to: e.guard.approved_pay_to ?? null, victim_terms: e.guard.terms ?? null, rule: e.guard.rule, path: e.guard.path, reasons: e.guard.reasons, receipt: e.guard.receipt, model_calls: Number(e.guard.cost?.model_calls) || 0, model_cost_usd: e.guard.cost?.model_cost_usd ?? null, graph_run_id: e.guard.cost?.graph_run_id ?? null, serv_graphs: Array.isArray(e.guard.serv_graphs) ? e.guard.serv_graphs : [] } : null,
+    payment: e.payment ? { ...e.payment, kitescan: kitescanTx(e.payment.tx) } : e.payment,
   };
 }

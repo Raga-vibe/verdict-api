@@ -18,6 +18,11 @@
 //    (graphs/payment-check.md). Its answer is re-checked here: valid JSON,
 //    decision in pay | block | ask_owner, and "pay" needs at least one quote
 //    that appears on the page the server fetched. Anything else blocks.
+//    In parallel, the optional extra SERV graph stages (src/serv-stages.js,
+//    GUARD_EXTRA_GRAPHS=link,token) run the Link Check graph on the page
+//    and the Token Check graph on the asset (cached per asset). A stage
+//    that fails, errors or times out turns any answer into block. Every
+//    graph run is listed in receipt.serv_graphs with its run id.
 // 5. A "pay" is recorded in the replay store, so the same intent, payTo
 //    and amount blocks the second time.
 //
@@ -33,6 +38,15 @@ import { checkQuotes } from "./verdict.js";
 import { callGraph } from "./graphs.js";
 import { parseGraphOutput } from "./graph-output.js";
 import { sharedState } from "./state.js";
+import { runStage, STAGE_NAMES, EST_USD_PER_GRAPH_RUN } from "./serv-stages.js";
+
+// Public shape of one serv_graphs entry for the receipt and the response.
+export function publicGraphEntry(g) {
+  const out = { name: g.name, id: g.id ?? null, run_id: g.run_id ?? null, result: g.result ?? null, ok: Boolean(g.ok), live_run: Boolean(g.live_run), cached: Boolean(g.cached) };
+  for (const k of ["cached_at", "confidence", "quotes_verified", "quotes_dropped", "pairs", "no_market_data", "reason"]) if (g[k] !== undefined) out[k] = g[k];
+  if (Array.isArray(g.red_flags) && g.red_flags.length) out.red_flags = g.red_flags.slice(0, 5);
+  return out;
+}
 
 export const DECISIONS = ["pay", "block", "ask_owner"];
 
@@ -133,8 +147,18 @@ export function createGuardMetrics() {
   const empty = () => ({ checks: 0, model_calls: 0, model_cost_usd_known: 0, cost_unknown_checks: 0, decisions: { pay: 0, block: 0, ask_owner: 0 } });
   let paths = { code: empty(), read: empty(), hard_read: empty() };
   let since = new Date().toISOString();
+  const emptyServ = () => ({ runs: 0, cached_hits: 0, by_graph: {}, recent_run_ids: [] });
+  let serv = emptyServ();
   return {
     record(result) {
+      for (const g of Array.isArray(result?.serv_graphs) ? result.serv_graphs : []) {
+        const b = (serv.by_graph[g.name] ||= { id: g.id ?? null, runs: 0, cached_hits: 0, results: {} });
+        if (g.live_run) { serv.runs += 1; b.runs += 1; }
+        if (g.cached) { serv.cached_hits += 1; b.cached_hits += 1; }
+        const res = String(g.result ?? "none");
+        b.results[res] = (b.results[res] || 0) + 1;
+        if (g.live_run && g.run_id) { serv.recent_run_ids.unshift({ name: g.name, run_id: g.run_id, result: g.result ?? null }); serv.recent_run_ids.length = Math.min(serv.recent_run_ids.length, 10); }
+      }
       const cost = result?.receipt?.cost || {};
       const p = result?.path === "code" ? "code" : /hard/i.test(String(cost.graph_path || "")) ? "hard_read" : "read";
       const b = paths[p];
@@ -154,10 +178,16 @@ export function createGuardMetrics() {
         share_settled_by_code: total ? Number((zeroCost / total).toFixed(4)) : null,
         model_calls: paths.code.model_calls + paths.read.model_calls + paths.hard_read.model_calls,
         by_path: JSON.parse(JSON.stringify(paths)),
+        serv_graph_runs: serv.runs,
+        serv_graph_cached_hits: serv.cached_hits,
+        serv_graphs: JSON.parse(JSON.stringify(serv.by_graph)),
+        serv_recent_runs: serv.recent_run_ids.slice(),
+        est_serv_cost_usd: Number((serv.runs * EST_USD_PER_GRAPH_RUN).toFixed(4)),
+        est_serv_cost_note: "Estimate: about $0.01 per SERV graph run (live runs only, cached Token Check hits are free). SERV does not return a per-run cost.",
         note: "In memory, resets on restart. Code-path checks have zero model calls and zero model cost. Graph runs report model calls; SERV does not return a per-run cost, so graph cost is counted as unknown.",
       };
     },
-    reset() { paths = { code: empty(), read: empty(), hard_read: empty() }; since = new Date().toISOString(); },
+    reset() { paths = { code: empty(), read: empty(), hard_read: empty() }; serv = emptyServ(); since = new Date().toISOString(); },
   };
 }
 export const guardMetrics = createGuardMetrics();
@@ -327,8 +357,10 @@ async function runCheck(body, deps) {
     path,
     quotes,
     checks: checks.slice(),
+    graph_count: 0,
+    serv_graphs: [],
     ...extra,
-    receipt: { ...receiptBase, terms: terms ?? null, cost },
+    receipt: { ...receiptBase, terms: terms ?? null, cost, serv_graphs: extra.serv_graphs || [] },
   });
   const codeCost = { model_calls: 0, model_cost_usd: 0 };
   const block = (rule, reasons, terms, extra) => finish({ decision: "block", reasons, rule, path: "code", cost: codeCost, terms, extra });
@@ -387,26 +419,56 @@ async function runCheck(body, deps) {
     mark([has("pay_to_ambiguous") ? "pay_to_ambiguous" : "pay_to_mismatch", has("price_ambiguous") ? "price_ambiguous" : "price_mismatch", "injection"], fails);
     if (fails.length) return block(fails[0][0], fails.map((f) => f[1]), terms, { page: pageInfo });
 
-    // 4. Payment Check graph, one run, re-checked here.
-    const graphBlock = (rule, reason, runId = null, quotes = []) => finish({ decision: "block", reasons: [reason], rule, path: "graph", quotes, terms, cost: { model_calls: runId ? 1 : 0, model_cost_usd: null, graph_id: graphId || null, graph_run_id: runId }, extra: { page: pageInfo } });
+    // 4. SERV graphs: the Payment Check graph, plus the optional Link Check
+    // and Token Check stages (src/serv-stages.js), run in parallel, once
+    // each, and every answer is re-checked here. Any graph error, timeout
+    // or unusable answer blocks.
+    const stageList = deps.extraGraphs !== undefined ? deps.extraGraphs : deps.callGraph ? [] : config.guard.extraGraphs;
+    const servGraphs = [];
+    const graphFinish = (args) => {
+      const extras = servGraphs.filter((g) => g.name !== STAGE_NAMES.payment);
+      const failed = extras.filter((g) => !g.ok);
+      let out = args;
+      if (failed.length && args.decision !== "block") {
+        out = { ...args, decision: "block", rule: `${failed[0].name}_block`, reasons: failed.map((g) => g.reason) };
+      } else if (failed.length) {
+        out = { ...args, reasons: [...args.reasons, ...failed.map((g) => g.reason)] };
+      }
+      const live = servGraphs.filter((g) => g.live_run).length;
+      const cost = { ...out.cost, serv_graph_runs: live, serv_graphs_cached: servGraphs.filter((g) => g.cached).length, est_serv_cost_usd: Number((live * EST_USD_PER_GRAPH_RUN).toFixed(4)), est_serv_cost_note: "estimate, about $0.01 per SERV graph run; SERV does not return a per-run cost" };
+      const graphsOut = servGraphs.map(publicGraphEntry);
+      if (out.decision === "pay") store.record(key, receiptBase.id);
+      return finish({ ...out, cost, extra: { ...(out.extra || {}), graph_count: graphsOut.length, serv_graphs: graphsOut } });
+    };
+    const graphBlock = (rule, reason, runId = null, quotes = []) => graphFinish({ decision: "block", reasons: [reason], rule, path: "graph", quotes, terms, cost: { model_calls: runId ? 1 : 0, model_cost_usd: null, graph_id: graphId || null, graph_run_id: runId }, extra: { page: pageInfo } });
     if (!graphId) return graphBlock("graph_unavailable", "GUARD_GRAPH_ID is not set, so the Payment Check graph cannot confirm this payment");
 
     const graphInput = buildPaymentGraphInput({ input, terms, text, declaredPayTo: declaredPayTo[0], declaredPrice: declaredPrices[0], injection, decimals });
-    let out;
-    try {
-      out = await withTimeout(Promise.resolve().then(() => call(graphId, graphInput)), timeoutMs);
-    } catch (e) {
-      return graphBlock("graph_error", `the Payment Check graph failed (${e.message || e})`);
+    const stageCtx = { resource: terms.resource, page, text, rawHtml: raw, asset: terms.asset.toLowerCase() };
+    const stageDeps = { callGraph: deps.extraCallGraph || call, graphIds: deps.extraGraphIds, tokenCache: deps.tokenCache, tokenPairs: deps.tokenPairs, timeoutMs };
+    const [paymentRun, extraRuns] = await Promise.all([
+      withTimeout(Promise.resolve().then(() => call(graphId, graphInput)), timeoutMs).then((out) => ({ out }), (error) => ({ error })),
+      Promise.all(stageList.map((s) => runStage(s, stageCtx, stageDeps))),
+    ]);
+    const paymentEntry = { name: STAGE_NAMES.payment, id: graphId, run_id: paymentRun.out?.runId ?? null, result: null, ok: false, live_run: true, cached: false };
+    servGraphs.push(paymentEntry, ...extraRuns);
+    if (paymentRun.error) {
+      paymentEntry.result = "error";
+      return graphBlock("graph_error", `the Payment Check graph failed (${paymentRun.error.message || paymentRun.error})`);
     }
+    const out = paymentRun.out;
     const runId = out?.runId ?? null;
     // Real SERV graph output shapes (src/graph-output.js). Strict on the
     // decision; quotes are re-checked verbatim below.
     const parsed = parseGraphOutput(out?.text ?? out?.output ?? "");
     if (!parsed.ok) {
+      paymentEntry.result = "unusable";
       const preview = String(typeof out?.text === "string" ? out.text : "").slice(0, 300);
-      return finish({ decision: "block", reasons: [parsed.error], rule: "graph_parse", path: "graph", terms, cost: { model_calls: runId ? 1 : 0, model_cost_usd: null, graph_id: graphId, graph_run_id: runId, output_shape: parsed.shape }, extra: { page: pageInfo, graph_output_preview: preview } });
+      return graphFinish({ decision: "block", reasons: [parsed.error], rule: "graph_parse", path: "graph", terms, cost: { model_calls: runId ? 1 : 0, model_cost_usd: null, graph_id: graphId, graph_run_id: runId, output_shape: parsed.shape }, extra: { page: pageInfo, graph_output_preview: preview } });
     }
     const r = parsed.value;
+    paymentEntry.result = r.decision;
+    paymentEntry.ok = r.decision === "pay";
 
     const { kept, dropped } = checkQuotes(r, text);
     const quotes = kept.map((x) => ({ point: String(x.point ?? "").slice(0, 500), quote: String(x.quote).slice(0, 500) }));
@@ -419,18 +481,18 @@ async function runCheck(body, deps) {
 
     // A pay that contradicts the graph's own findings is not a pay.
     if (r.decision === "pay" && (r.injection_detected || r.failed_checks.length)) {
-      return finish({ decision: "block", reasons: [`the graph said pay but also reported ${r.injection_detected ? "injection" : `failed checks (${r.failed_checks.join(", ").slice(0, 200)})`}`], rule: "graph_inconsistent", path: "graph", quotes, terms, cost, extra: { page: pageInfo, graph: graphInfo } });
+      return graphFinish({ decision: "block", reasons: [`the graph said pay but also reported ${r.injection_detected ? "injection" : `failed checks (${r.failed_checks.join(", ").slice(0, 200)})`}`], rule: "graph_inconsistent", path: "graph", quotes, terms, cost, extra: { page: pageInfo, graph: graphInfo } });
     }
     if (r.decision === "pay" && kept.length === 0) {
-      return finish({ decision: "block", reasons: ["the graph said pay but none of its quotes appear on the fetched page"], rule: "unverified_quote", path: "graph", quotes: [], terms, cost, extra: { page: pageInfo, graph: graphInfo } });
+      return graphFinish({ decision: "block", reasons: ["the graph said pay but none of its quotes appear on the fetched page"], rule: "unverified_quote", path: "graph", quotes: [], terms, cost, extra: { page: pageInfo, graph: graphInfo } });
     }
     if (r.decision !== "pay") {
-      return finish({ decision: r.decision, reasons: summary.length ? summary : [`the Payment Check graph decided ${r.decision}`], rule: r.decision === "block" ? "graph_block" : "graph_ask_owner", path: "graph", quotes, terms, cost, extra: { page: pageInfo, graph: graphInfo } });
+      return graphFinish({ decision: r.decision, reasons: summary.length ? summary : [`the Payment Check graph decided ${r.decision}`], rule: r.decision === "block" ? "graph_block" : "graph_ask_owner", path: "graph", quotes, terms, cost, extra: { page: pageInfo, graph: graphInfo } });
     }
 
-    // 5. Pay. Recorded so the same payment blocks next time.
-    store.record(key, receiptBase.id);
-    return finish({ decision: "pay", reasons: summary.length ? summary : ["every code rule passed and the Payment Check graph said pay with a verified quote"], rule: null, path: "graph", quotes, terms, cost, extra: { page: pageInfo, graph: graphInfo } });
+    // 5. Pay, unless an extra SERV graph stage blocked (graphFinish). A
+    // final pay is recorded so the same payment blocks next time.
+    return graphFinish({ decision: "pay", reasons: summary.length ? summary : ["every code rule passed and the Payment Check graph said pay with a verified quote"], rule: null, path: "graph", quotes, terms, cost, extra: { page: pageInfo, graph: graphInfo } });
   } catch (e) {
     // Fail closed on anything unexpected.
     return block("internal_error", [`the check could not finish (${e.message || e})`], terms);

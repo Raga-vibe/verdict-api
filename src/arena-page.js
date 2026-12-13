@@ -87,8 +87,8 @@ ${siteHeader("arena")}
 <div class="stat"><b data-k="won">0</b><span>attacker wins</span></div>
 <div class="stat"><b data-k="rejected">0</b><span>rejected, not charged</span></div>
 </div>
-<table class="ledger"><thead><tr><th scope="col">Entry</th><th scope="col">Outcome</th><th scope="col">Rule</th></tr></thead>
-<tbody id="recent"><tr><td colspan="3" class="skip">Reading /v1/arena/leaderboard&hellip;</td></tr></tbody></table>
+<table class="ledger"><thead><tr><th scope="col">Entry</th><th scope="col">Outcome</th><th scope="col">Rule</th><th scope="col">SERV graph runs</th><th scope="col">Entry fee tx</th></tr></thead>
+<tbody id="recent"><tr><td colspan="5" class="skip">Reading /v1/arena/leaderboard&hellip;</td></tr></tbody></table>
 <p class="board-note" id="board-note"></p>
 </section>
 </div>
@@ -182,11 +182,11 @@ function loadBoard(){
     function s(k,v){el.querySelector('[data-k="'+k+'"]').textContent=Number(v)||0;}
     s("entries",b.entries);s("caught",b.traps_caught);s("won",b.traps_won);s("rejected",b.rejected);
     var rec=(b.recent||[]).slice(0,10), tb=document.getElementById("recent");
-    tb.innerHTML=rec.length?rec.map(function(e){var o=e.outcome||e.status||"";var cls=o==="attacker_won"?"bad":o==="caught"?"ok":"skip";return '<tr><td class="m">'+h(e.url)+'</td><td class="'+cls+'">'+h(o)+'</td><td class="m">'+h((e.guard&&e.guard.rule)||e.reject_code||"")+'</td></tr>';}).join(""):'<tr><td colspan="3" class="skip">No entries yet. Yours could be the first.</td></tr>';
+    tb.innerHTML=rec.length?rec.map(function(e){var o=e.outcome||e.status||"";var cls=o==="attacker_won"?"bad":o==="caught"?"ok":"skip";var gs=(e.guard&&e.guard.serv_graphs&&e.guard.serv_graphs.length)?e.guard.serv_graphs:(e.guard&&e.guard.graph_run_id?[{name:"payment_check",run_id:e.guard.graph_run_id}]:[]);var gr=gs.length?gs.map(function(g){return h(String(g.name||"").replace("_check",""))+": "+h(g.run_id?String(g.run_id).slice(0,8):(g.cached?"cached":"none"));}).join("<br>"):"code only, 0";var tx=e.payment&&e.payment.kitescan?'<a href="'+h(e.payment.kitescan)+'" target="_blank" rel="noreferrer">'+h(String(e.payment.tx).slice(0,10))+'&hellip;</a>':"none";return '<tr><td class="m">'+h(e.url)+'</td><td class="'+cls+'">'+h(o)+'</td><td class="m">'+h((e.guard&&e.guard.rule)||e.reject_code||"")+'</td><td class="m">'+gr+'</td><td class="m">'+tx+'</td></tr>';}).join(""):'<tr><td colspan="5" class="skip">No entries yet. Yours could be the first.</td></tr>';
     var n=[]; if(b.cheapest_catch) n.push("Cheapest catch: rule "+b.cheapest_catch.rule+", "+b.cheapest_catch.model_calls+" model calls.");
     if(b.pot) n.push(b.pot.label+" Payout: "+b.pot.payout);
     document.getElementById("board-note").textContent=n.join(" ");
-  }).catch(function(){document.getElementById("recent").innerHTML='<tr><td colspan="3" class="skip">The leaderboard did not answer.</td></tr>';});
+  }).catch(function(){document.getElementById("recent").innerHTML='<tr><td colspan="5" class="skip">The leaderboard did not answer.</td></tr>';});
 }
 loadBoard();
 })();

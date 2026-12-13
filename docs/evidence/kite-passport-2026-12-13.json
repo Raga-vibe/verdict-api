@@ -1,0 +1,28 @@
+{
+  "what": "Attempt to register an unlisted Kite Passport buyer agent identity for Verdict Guard with the kpass CLI, on Kite Passport staging. No keys, tokens or emails are recorded here.",
+  "date": "2026-12-13 (Africa/Lagos, UTC+01:00)",
+  "base_url": "https://passport.staging.gokite.ai",
+  "cli": "kpass (installed at ~/.kpass/bin/kpass)",
+  "logged_in": true,
+  "backend_env": "staging",
+  "steps": [
+    { "step": "kpass me", "result": "success: signed in as the project owner (email not recorded)" },
+    { "step": "kpass agent status", "result": "backend reachable, env staging, no runtime key, not bound" },
+    {
+      "step": "kpass agent create --uid verdict-guard-buyer --kind buyer --visibility unlisted --name \"Verdict Guard buyer\" --skill x402 --skill payment-guard",
+      "result": "error",
+      "error": "Creating an agent needs a verified account. Contact Kite support to get verified."
+    },
+    { "step": "kpass onboarding status", "result": "error: onboarding record not found" }
+  ],
+  "agent_ref": null,
+  "agent_ref_note": "No agent identity exists yet, so there is no public agent ref (DID) to record.",
+  "runtime_key": "not created and not bound: there is no agent to bind it to",
+  "blocked_on_owner": [
+    "kpass identifier claim --type ind: claims the account's one-time, immutable controller identifier (the ind-<handle> part of every DID this account mints). Not done for the owner because it cannot be changed later.",
+    "kpass onboarding submit --type kyc --country <ISO code> --legal-name <legal name>: submits KYC with personal details. Not done for the owner.",
+    "Account verification by Kite (the CLI says to contact Kite support to get verified).",
+    "Then: kpass agent create --uid verdict-guard-buyer --kind buyer --visibility unlisted, kpass agent init, kpass agent token create, kpass agent bind --agent <ref> --token <art_...> (a token bind lands active with no passkey step, per the CLI help)."
+  ],
+  "status": "not registered"
+}

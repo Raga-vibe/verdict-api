@@ -366,10 +366,16 @@ async function showResult(res, box){
   var g=document.createElement("table"); g.className="rules";
   var ran = res.path==="graph" && cost.graph_run_id;
   var gtxt = ran ? 'Ran once, run id <span class="mono">'+h(short(cost.graph_run_id))+'</span>' : res.path==="graph" ? "Did not finish: "+h(res.rule) : "Skipped. A code rule already blocked, so no model was paid for.";
-  g.innerHTML='<tbody><tr><td>Payment Check graph on SERV<code>'+h(cost.graph_id||"${GRAPH_ID}")+'</code>'+'<span style="display:block;font-size:14px;color:var(--text-muted);margin-top:4px">'+gtxt+'</span></td><td class="res">'+(ran?'<span class="ok">ran</span>':'<span class="skip">not run</span>')+'</td></tr></tbody>';
-  var gh=document.createElement("div"); gh.className="blockhead"; gh.innerHTML='<h3>Graph</h3><span>only when every code rule passes</span>';
+  var GNAMES={payment_check:"Payment Check graph on SERV",link_check:"Link Check graph on SERV (the seller page)",token_check:"Token Check graph on SERV (the asset)"};
+  var sgs=(res.serv_graphs&&res.serv_graphs.length)?res.serv_graphs:null;
+  if(sgs){
+    g.innerHTML='<tbody>'+sgs.map(function(x){var t=x.cached?'Cached result from run <span class="mono">'+h(short(x.run_id||""))+'</span>':x.run_id?'Ran once, run id <span class="mono">'+h(short(x.run_id))+'</span>':'Did not finish';t+=' &middot; result '+h(x.result||"none")+(x.no_market_data?' (no DEX market for this testnet asset)':'');return '<tr><td>'+h(GNAMES[x.name]||x.name)+'<code>'+h(x.id||"")+'</code><span style="display:block;font-size:14px;color:var(--text-muted);margin-top:4px">'+t+'</span></td><td class="res">'+(x.ok?'<span class="ok">&#10003; pass</span>':'<span class="bad">&#10005; block</span>')+'</td></tr>';}).join("")+'</tbody>';
+  } else {
+    g.innerHTML='<tbody><tr><td>Payment Check graph on SERV<code>'+h(cost.graph_id||"${GRAPH_ID}")+'</code>'+'<span style="display:block;font-size:14px;color:var(--text-muted);margin-top:4px">'+gtxt+'</span></td><td class="res">'+(ran?'<span class="ok">ran</span>':'<span class="skip">not run</span>')+'</td></tr></tbody>';
+  }
+  var gh=document.createElement("div"); gh.className="blockhead"; gh.innerHTML='<h3>'+(sgs&&sgs.length>1?'SERV graphs ('+sgs.length+')':'Graph')+'</h3><span>only when every code rule passes</span>';
   box.appendChild(gh); box.appendChild(g);
-  await wait(STEP); g.querySelector("tr").classList.add("in");
+  var gtrs=g.querySelectorAll("tr"); for(var gi=0;gi<gtrs.length;gi++){ await wait(STEP); gtrs[gi].classList.add("in"); }
 
   var d=DECISION[res.decision]||DECISION.block;
   var quotes=(res.quotes||[]).map(function(q){return '<li>'+h(q.point)+'<blockquote>&ldquo;'+h(q.quote)+'&rdquo;</blockquote></li>';}).join("");

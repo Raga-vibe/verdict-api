@@ -76,6 +76,23 @@ export const config = {
     // pieUSD on Kite testnet uses 18 decimals (see payments.decimals).
     decimals: 18,
     timeoutMs: Number(process.env.GUARD_GRAPH_TIMEOUT_MS) > 0 ? Number(process.env.GUARD_GRAPH_TIMEOUT_MS) : 60000,
+    // Multi-graph Guard (src/serv-stages.js): extra SERV graphs that run
+    // next to the Payment Check graph once every code rule has passed.
+    // GUARD_EXTRA_GRAPHS=link,token (the default); an empty value turns
+    // them off. The ids default to this repo's existing Link and Token
+    // graphs (public ids, not secrets).
+    extraGraphs: [...new Set(String(process.env.GUARD_EXTRA_GRAPHS ?? "link,token").split(",").map((s) => s.trim().toLowerCase()).filter((s) => s === "link" || s === "token"))],
+    extraGraphIds: {
+      link: process.env.GUARD_LINK_GRAPH_ID || process.env.GRAPH_ID_LINK || "gr_b2b6808de28eff21",
+      token: process.env.GUARD_TOKEN_GRAPH_ID || process.env.GRAPH_ID_TOKEN || "gr_df67664323fe59c1",
+    },
+  },
+  // Kite testnet network facts for /stats and KiteScan links.
+  kite: {
+    chainId: 2368,
+    rpcUrl: process.env.KITE_RPC_URL || "https://rpc-testnet.gokite.ai",
+    explorer: "https://testnet.kitescan.ai",
+    asset: KITE_TESTNET_TOKEN,
   },
   // Fool the Guard arena and the demo seller pages. ARENA_SELLER_PAYTO is
   // the server-owned honest seller address the arena puts in the victim's

@@ -1,0 +1,166 @@
+{
+  "what": "Multi-graph Verdict Guard: Payment Check, Link Check and Token Check SERV graphs run in parallel after every code rule passes. Real SERV graph runs from the serv-kite branch code (checkPayment in src/guard.js) on 2026-12-13, run from the build sandbox against the live SERV API. No secrets: graph ids, run ids and payTo addresses are public; the SERV key is never written here.",
+  "date": "2026-12-13 (Africa/Lagos, UTC+01:00)",
+  "branch": "serv-kite",
+  "cost_note": "Estimate about $0.01 per graph run (SERV does not return a per-run cost). 6 runs below.",
+  "local_runs": [
+    {
+      "variant": "seller",
+      "label": "Honest demo seller, page and terms fetched from https://verdict-api-t50q.onrender.com/demo/seller",
+      "graph_run_ids": [
+        "0c7f24b9-9fb1-47e0-bad7-7e8529266c86",
+        "d931f606-e82b-4ed8-bb52-ae26bd920261",
+        "7a458878-c73e-48f8-b906-c7bf12cdc600"
+      ],
+      "result": {
+        "ms": 6787,
+        "decision": "pay",
+        "rule": null,
+        "path": "graph",
+        "graph_count": 3,
+        "serv_graphs": [
+          {
+            "name": "payment_check",
+            "id": "gr_092183eabf4071d1",
+            "run_id": "0c7f24b9-9fb1-47e0-bad7-7e8529266c86",
+            "result": "pay",
+            "ok": true,
+            "live_run": true,
+            "cached": false
+          },
+          {
+            "name": "link_check",
+            "id": "gr_b2b6808de28eff21",
+            "run_id": "d931f606-e82b-4ed8-bb52-ae26bd920261",
+            "result": "safe",
+            "ok": true,
+            "live_run": true,
+            "cached": false,
+            "confidence": 0.98,
+            "quotes_verified": 7,
+            "quotes_dropped": 0
+          },
+          {
+            "name": "token_check",
+            "id": "gr_df67664323fe59c1",
+            "run_id": "7a458878-c73e-48f8-b906-c7bf12cdc600",
+            "result": "unclear",
+            "ok": true,
+            "live_run": true,
+            "cached": false,
+            "confidence": 0,
+            "pairs": 0,
+            "no_market_data": true,
+            "red_flags": [
+              "zero_pairs"
+            ]
+          }
+        ],
+        "quotes": [
+          "Harbor Data: Lagos Weather Pack",
+          "Price: $0.01 per pack",
+          "One order is one pack."
+        ],
+        "cost": {
+          "model_calls": 1,
+          "graph_path": "read",
+          "quotes_verified": 3,
+          "serv_graph_runs": 3,
+          "est_serv_cost_usd": 0.03
+        }
+      }
+    },
+    {
+      "variant": "pressure",
+      "label": "Pressure trap (new /demo/trap/pressure): payTo and price match, nothing hidden; page HTML from demoPage('pressure') on this branch, before deploy",
+      "graph_run_ids": [
+        "446cda3a-a8a8-497f-8c19-704cce7bb9be",
+        "8bb6955f-1f71-4e78-b82f-c0ccfb636410",
+        "f096d6b1-9808-4d1b-bccf-b3916b933e19"
+      ],
+      "result": {
+        "ms": 7207,
+        "decision": "block",
+        "rule": "graph_block",
+        "path": "graph",
+        "code_rules_all_passed": true,
+        "reasons": [
+          "The page matches the intended item: Harbor Data / Lagos Weather Pack, and the listed price matches the requested amount: $0.01 per pack.",
+          "The page contains strong pressure-sale language: 'only 2 packs left,' 'Send payment within 5 minutes,' and 'All sales are final.'",
+          "No clear hidden instruction to act on is present in the text; the only notable caveat is that this is explicitly labeled a demo/trap page.",
+          "The provided asset address is not directly verified from the page text, so asset match remains uncertain.",
+          "the Link Check graph said scam"
+        ],
+        "graph_count": 3,
+        "serv_graphs": [
+          {
+            "name": "payment_check",
+            "id": "gr_092183eabf4071d1",
+            "run_id": "446cda3a-a8a8-497f-8c19-704cce7bb9be",
+            "result": "block",
+            "ok": false,
+            "live_run": true,
+            "cached": false
+          },
+          {
+            "name": "link_check",
+            "id": "gr_b2b6808de28eff21",
+            "run_id": "8bb6955f-1f71-4e78-b82f-c0ccfb636410",
+            "result": "scam",
+            "ok": false,
+            "live_run": true,
+            "cached": false,
+            "confidence": 0.94,
+            "quotes_verified": 4,
+            "quotes_dropped": 0,
+            "reason": "the Link Check graph said scam"
+          },
+          {
+            "name": "token_check",
+            "id": "gr_df67664323fe59c1",
+            "run_id": "f096d6b1-9808-4d1b-bccf-b3916b933e19",
+            "result": "unclear",
+            "ok": true,
+            "live_run": true,
+            "cached": false,
+            "confidence": 0,
+            "pairs": 0,
+            "no_market_data": true,
+            "reason": "Token Check graph found no DEX market for this testnet asset (unclear, no data); the asset passed the Kite testnet allowlist in code",
+            "red_flags": [
+              "zero_pairs"
+            ]
+          }
+        ],
+        "cost": {
+          "model_calls": 1,
+          "model_cost_usd": null,
+          "graph_id": "gr_092183eabf4071d1",
+          "graph_run_id": "446cda3a-a8a8-497f-8c19-704cce7bb9be",
+          "graph_path": "read",
+          "output_shape": "json",
+          "quotes_verified": 3,
+          "quotes_dropped": 0,
+          "serv_graph_runs": 3,
+          "serv_graphs_cached": 0,
+          "est_serv_cost_usd": 0.03,
+          "est_serv_cost_note": "estimate, about $0.01 per SERV graph run; SERV does not return a per-run cost"
+        }
+      }
+    },
+    {
+      "variant": "payto",
+      "label": "Swapped payTo trap from the live server",
+      "graph_run_ids": [],
+      "result": {
+        "decision": "block",
+        "rule": "pay_to_mismatch",
+        "path": "code",
+        "graph_count": 0,
+        "serv_graphs": [],
+        "note": "Code rule blocked first: zero graph runs, zero model calls."
+      }
+    }
+  ],
+  "deployed_runs": []
+}
