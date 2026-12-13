@@ -16,6 +16,10 @@ import { graphIdFor, runGraphVerdict } from "./graphs.js";
 import { logReceipt, readReceipts, updateReceipt } from "./receipts.js";
 import { landingPage, dashboardPage } from "./pages.js";
 import { guardPage } from "./guard-page.js";
+import { homePage } from "./home-page.js";
+import { arenaPage } from "./arena-page.js";
+import { proofPage } from "./proof-page.js";
+import { withSharedNav } from "./ui-shared.js";
 import { sharedGuardReceipts, MAX_GUARD_RECEIPTS } from "./guard-receipts.js";
 
 const app = express();
@@ -53,6 +57,7 @@ app.get("/", (req, res) => {
     health: "/health",
     openapi: "/openapi.json",
     dashboard: "/dashboard",
+    pages: { guard: "/guard", arena: "/arena", proof: "/proof", docs: "/docs" },
   };
   // Same URL, two bodies chosen by Accept: tell caches so, or a shared
   // cache could hand the HTML page to an API client (or JSON to a browser).
@@ -61,15 +66,25 @@ app.get("/", (req, res) => {
     // Landing page is global config only (prices, payee, network), so a
     // short shared-cache lifetime is safe; the JSON info below is uncached.
     res.set("Cache-Control", "public, max-age=60");
-    return res.type("html").send(landingPage({
-      prices: PRICES,
-      paymentsMode: config.payments.mode,
-      network: config.payments.network,
-      asset: config.payments.asset,
-      payTo: config.payments.payTo,
-    }));
+    return res.type("html").send(homeHtml ||= homePage());
   }
   res.json(info);
+});
+
+// The judge-facing home page (src/home-page.js) is static per deploy: it
+// reads docs/evidence once and fetches the live counters on the page.
+let homeHtml = null;
+
+// The original API landing page (prices, try-it forms) lives at /docs.
+app.get("/docs", (req, res) => {
+  res.set("Cache-Control", "public, max-age=60");
+  res.type("html").send(landingPage({
+    prices: PRICES,
+    paymentsMode: config.payments.mode,
+    network: config.payments.network,
+    asset: config.payments.asset,
+    payTo: config.payments.payTo,
+  }));
 });
 
 // Health check: cheap, no keys, no payment.
@@ -473,7 +488,20 @@ app.get("/dashboard", (req, res) => {
 let guardHtml = null;
 app.get("/guard", (req, res) => {
   res.set("Cache-Control", "public, max-age=60");
-  res.type("html").send(guardHtml ||= guardPage());
+  res.type("html").send(guardHtml ||= withSharedNav(guardPage(), "guard"));
+});
+
+// Fool the Guard (src/arena-page.js) and the proof table built from
+// docs/evidence (src/proof-page.js). Static per deploy.
+let arenaHtml = null;
+let proofHtml = null;
+app.get("/arena", (req, res) => {
+  res.set("Cache-Control", "public, max-age=60");
+  res.type("html").send(arenaHtml ||= arenaPage());
+});
+app.get("/proof", (req, res) => {
+  res.set("Cache-Control", "public, max-age=60");
+  res.type("html").send(proofHtml ||= proofPage());
 });
 
 // Earnings for the dashboard. ?limit= (default 10, max 50) and ?offset=
@@ -544,7 +572,7 @@ app.get("/stats", (req, res) => {
 });
 
 // Wrong method on a read-only path is a 405 with Allow, not a 404.
-for (const p of ["/", "/health", "/openapi.json", "/stats", "/dashboard", "/guard"]) {
+for (const p of ["/", "/health", "/openapi.json", "/stats", "/dashboard", "/guard", "/arena", "/proof", "/docs"]) {
   app.all(p, (req, res) => {
     res.set("Allow", "GET, HEAD");
     return apiError(res, 405, "METHOD_NOT_ALLOWED", `Use GET ${p}.`);
@@ -552,7 +580,8 @@ for (const p of ["/", "/health", "/openapi.json", "/stats", "/dashboard", "/guar
 }
 
 // Anything else is a JSON 404, never Express's HTML error page: this is
-// a JSON API first, and the only browser pages are /, /guard and /dashboard.
+// a JSON API first, and the only browser pages are /, /guard, /arena,
+// /proof, /docs and /dashboard.
 app.use((req, res) => apiError(res, 404, "NOT_FOUND", "Not found", { path: req.path }));
 
 // JSON errors for body-parse failures and anything the payment middleware

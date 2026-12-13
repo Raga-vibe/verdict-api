@@ -168,10 +168,11 @@ function shell({ title, body }) {
 }
 
 function topNav(active) {
+  // "home" is the API docs page, now served at /docs.
   const homeLinks = active === "home" ? `<a href="#try">Try it</a><a href="#pricing">Pricing</a>` : "";
   return `<header class="top"><div class="wrap">
 <a class="logo" href="/">Verdict<span> API</span></a>
-<nav>${homeLinks}<a href="/guard">Guard</a><a href="/dashboard"${active === "dashboard" ? ' style="color:#fff"' : ""}>Dashboard</a><a href="https://github.com/Raga-vibe/verdict-api" target="_blank" rel="noreferrer">GitHub</a><a href="https://www.openserv.ai/hackathon-2" target="_blank" rel="noreferrer">Hackathon</a></nav>
+<nav>${homeLinks}<a href="/">Home</a><a href="/guard">Guard</a><a href="/arena">Arena</a><a href="/proof">Proof</a><a href="/dashboard"${active === "dashboard" ? ' style="color:#fff"' : ""}>Dashboard</a><a href="https://github.com/Raga-vibe/verdict-api" target="_blank" rel="noreferrer">GitHub</a><a href="https://www.openserv.ai/hackathon-2" target="_blank" rel="noreferrer">Hackathon</a></nav>
 </div></header>`;
 }
 
@@ -861,7 +862,7 @@ export function dashboardPage() {
 <p class="sub" style="margin-top:16px">Receipts live on the server and reset when Render redeploys or restarts the free instance. That is a property of free hosting, not of the verdicts: every paid call still settles on chain, and its transaction link stays valid.</p>
 </section>
 </main>
-<footer><div class="wrap">Verdict API &middot; <a href="/">Back to the API</a> &middot; <a href="https://github.com/Raga-vibe/verdict-api" target="_blank" rel="noreferrer">Source on GitHub</a></div></footer>
+<footer><div class="wrap">Verdict API &middot; <a href="/docs">Back to the API docs</a> &middot; <a href="https://github.com/Raga-vibe/verdict-api" target="_blank" rel="noreferrer">Source on GitHub</a></div></footer>
 <script>var DASH_STATES = ${JSON.stringify(DASHBOARD_STATES)};</script>
 <script>
 var recentData = [];
