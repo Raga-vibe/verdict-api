@@ -192,6 +192,30 @@ export function createGuardMetrics() {
 }
 export const guardMetrics = createGuardMetrics();
 
+// ---------------------------------------------------------------------------
+// SERV spend cap. POST /guard/check is free, and a check that passes every
+// code rule runs up to three SERV graphs. A sliding one-hour window counts
+// checks that reached the graphs; past the cap the check blocks in code
+// (rule graph_budget, zero model calls). Fail closed: an exhausted budget
+// never turns into a pay. In memory, resets on restart.
+// ---------------------------------------------------------------------------
+export function createGraphBudget({ max = config.guard.maxGraphChecksPerHour, windowMs = 60 * 60 * 1000, now = () => Date.now() } = {}) {
+  const stamps = [];
+  const prune = (t) => { while (stamps.length && t - stamps[0] >= windowMs) stamps.shift(); };
+  return {
+    take() {
+      const t = now();
+      prune(t);
+      if (stamps.length >= max) return { ok: false, max, retryAfterSec: Math.max(1, Math.ceil((stamps[0] + windowMs - t) / 1000)) };
+      stamps.push(t);
+      return { ok: true, max, used: stamps.length };
+    },
+    used() { prune(now()); return stamps.length; },
+    max: () => max,
+  };
+}
+export const graphBudget = createGraphBudget();
+
 export function replayKey(intent, payTo, amount) {
   return crypto.createHash("sha256").update(JSON.stringify([intent.trim().toLowerCase().replace(/\s+/g, " "), payTo.toLowerCase(), String(amount)])).digest("hex");
 }
@@ -314,11 +338,14 @@ async function defaultFetchPage(url) {
   return { url: page.url, status: page.status, text: page.text, rawHtml: page.rawHtml || "" };
 }
 
-function withTimeout(promise, ms) {
+// Runs fn(signal) with a deadline. On timeout the promise rejects and the
+// signal aborts, so the real graph HTTP call is cancelled too.
+function withTimeout(fn, ms, label = "Payment Check") {
+  const ac = new AbortController();
   let timer;
   return Promise.race([
-    promise.finally(() => clearTimeout(timer)),
-    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`Payment Check graph timed out after ${ms} ms`)), ms); }),
+    Promise.resolve().then(() => fn(ac.signal)).finally(() => clearTimeout(timer)),
+    new Promise((_, reject) => { timer = setTimeout(() => { reject(new Error(`${label} graph timed out after ${ms} ms`)); ac.abort(); }, ms); }),
   ]);
 }
 
@@ -444,12 +471,19 @@ async function runCheck(body, deps) {
     };
     const graphBlock = (rule, reason, runId = null, quotes = []) => graphFinish({ decision: "block", reasons: [reason], rule, path: "graph", quotes, terms, cost: { model_calls: runId ? 1 : 0, model_cost_usd: null, graph_id: graphId || null, graph_run_id: runId }, extra: { page: pageInfo } });
     if (!graphId) return graphBlock("graph_unavailable", "GUARD_GRAPH_ID is not set, so the Payment Check graph cannot confirm this payment");
+    // Injected graph calls (tests) skip the live budget unless one is given.
+    const budgetStore = deps.graphBudget !== undefined ? deps.graphBudget : deps.callGraph ? null : graphBudget;
+    const budget = budgetStore ? budgetStore.take() : { ok: true };
+    if (!budget.ok) {
+      checks.push({ rule: "graph_budget", ok: false });
+      return block("graph_budget", [`the hourly SERV graph budget (${budget.max} checks) is used up, so no graph can confirm this payment; try again in about ${Math.ceil(budget.retryAfterSec / 60)} minutes`], terms, { page: pageInfo, retry_after_seconds: budget.retryAfterSec });
+    }
 
     const graphInput = buildPaymentGraphInput({ input, terms, text, declaredPayTo: declaredPayTo[0], declaredPrice: declaredPrices[0], injection, decimals });
     const stageCtx = { resource: terms.resource, page, text, rawHtml: raw, asset: terms.asset.toLowerCase() };
     const stageDeps = { callGraph: deps.extraCallGraph || call, graphIds: deps.extraGraphIds, tokenCache: deps.tokenCache, tokenPairs: deps.tokenPairs, timeoutMs };
     const [paymentRun, extraRuns] = await Promise.all([
-      withTimeout(Promise.resolve().then(() => call(graphId, graphInput)), timeoutMs).then((out) => ({ out }), (error) => ({ error })),
+      withTimeout((signal) => call(graphId, graphInput, { signal }), timeoutMs).then((out) => ({ out }), (error) => ({ error })),
       Promise.all(stageList.map((s) => runStage(s, stageCtx, stageDeps))),
     ]);
     const paymentEntry = { name: STAGE_NAMES.payment, id: graphId, run_id: paymentRun.out?.runId ?? null, result: null, ok: false, live_run: true, cached: false };

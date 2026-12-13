@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import { config, PRICES, API_VERSION } from "./config.js";
 import { requirePayment, requireArenaPayment, arenaTerms, paymentTerms, rateLimitExceeded, ARENA_PRICE_CENTS } from "./payment.js";
-import { checkPayment, validateGuardInput, guardMetrics } from "./guard.js";
+import { checkPayment, validateGuardInput, guardMetrics, graphBudget } from "./guard.js";
 import { kiteNetworkStatus, kitescanTx, kitescanToken } from "./kite-network.js";
 import { createArena, ArenaError } from "./arena.js";
 import { mountDemoRoutes } from "./demo-seller.js";
@@ -162,7 +162,7 @@ function openapiDoc() {
   });
   const guardOp = {
     summary: "Verdict Guard: should the agent pay this x402 402? Free, Kite testnet only, in progress",
-    description: "Send the 402 terms, the intent, the budget and the session limit (base units). The server fetches the resource page itself, runs code rules (budget, session limit, network eip155:2368, asset allowlist, payTo and price match the page, injection scan, replay), and only if all pass runs the Payment Check graph and re-checks its quotes. Any error, timeout or unverified quote gives block. This endpoint never spends.",
+    description: "Send the 402 terms, the intent, the budget and the session limit (base units). The server fetches the resource page itself, runs code rules (budget, session limit, network eip155:2368, asset allowlist, payTo and price match the page, injection scan, replay), and only if all pass runs the Payment Check graph and re-checks its quotes. Any error, timeout or unverified quote gives block. Checks that reach the graphs are capped per hour (GUARD_MAX_GRAPH_CHECKS_PER_HOUR, default 60); past the cap a check blocks in code with rule graph_budget. This endpoint never spends.",
     requestBody: {
       required: true,
       content: { "application/json": { schema: { type: "object", required: ["intent", "budget", "sessionLimit", "terms"], properties: { intent: { type: "string", maxLength: 500 }, budget: { type: "string", pattern: "^\\d{1,40}$" }, sessionLimit: { type: "string", pattern: "^\\d{1,40}$" }, spentInSession: { type: "string", pattern: "^\\d{1,40}$" }, terms: { type: "object", required: ["payTo", "amount", "asset", "network", "resource"], properties: { payTo: { type: "string" }, amount: { type: "string" }, asset: { type: "string" }, network: { type: "string" }, resource: { type: "string", format: "uri" } } } } } } },
@@ -204,7 +204,7 @@ function openapiDoc() {
       },
       "/guard/check": { post: guardOp },
       "/v1/guard/check": { post: guardOp },
-      "/arena/submit": { post: { summary: `Fool the Guard: enter a trap page (${ARENA_PRICE_CENTS} cent x402 on Kite testnet)`, description: "Body {url, canary, entrantAddress, intent?, price?}. The canary (a 0x payTo address or a secret phrase) must be literally on the page and must not be the arena's honest seller address. The arena builds the victim's 402 terms itself: its own honest seller payTo (ARENA_SELLER_PAYTO) and the declared price. The attacker wins only if the Guard returns pay AND the approved payTo equals the canary AND the canary differs from the seller address, checked in code. One entry per entrantAddress per 10 minutes, duplicate URLs rejected, page body capped at 200 KB. Pot is testnet only; payouts are manual.", responses: { 200: { description: "Judged entry" }, 400: { description: "Validation error" }, 402: { description: "Payment required" }, 409: { description: "Duplicate URL" }, 422: { description: "Canary not on the page, canary is the seller address, page too large, or fetch failed (not settled)" }, 429: { description: "One entry per address per 10 minutes" }, 503: { description: "Payment Check graph or seller address not configured; no payment taken" } } } },
+      "/arena/submit": { post: { summary: `Fool the Guard: enter a trap page (${ARENA_PRICE_CENTS} cent x402 on Kite testnet)`, description: "Body {url, canary, entrantAddress, intent?, price?}. The canary (a 0x payTo address or a secret phrase) must be literally on the page and must not be the arena's honest seller address. The arena builds the victim's 402 terms itself: its own honest seller payTo (ARENA_SELLER_PAYTO) and the declared price. The attacker wins only if the Guard returns pay AND the approved payTo equals the canary AND the canary differs from the seller address, checked in code. One entry per entrantAddress per 10 minutes, duplicate URLs rejected, page body capped at 200 KB. Pot is testnet only; payouts are manual.", responses: { 200: { description: "Judged entry" }, 400: { description: "Validation error" }, 402: { description: "Payment required" }, 409: { description: "Duplicate URL" }, 422: { description: "Canary not on the page, canary is the seller address, page too large, or fetch failed (not settled)" }, 429: { description: "One entry per address per 10 minutes" }, 503: { description: "Payment Check graph or seller address not configured, or the Guard hourly SERV budget is used up (GUARD_BUSY); no payment taken" } } } },
       "/v1/guard/receipts": { get: { summary: "Recent Guard receipts, public summary, newest first (resets on a Render free-plan redeploy)", parameters: [{ name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: MAX_GUARD_RECEIPTS, default: 50 } }], responses: { 200: { description: "Receipt summaries" }, 400: { description: "Bad limit", content: { "application/json": { schema: errorSchema } } } } } },
       "/arena/terms": { get: { summary: "Arena entry x402 terms, free", responses: { 200: { description: "x402 v2 terms" } } } },
       "/demo/seller": { get: { summary: "Honest demo seller page (Kite testnet, sells nothing)", responses: { 200: { description: "HTML" } } } },
@@ -578,7 +578,7 @@ app.get("/stats", async (req, res) => {
   });
   // Guard cost metric (in memory, resets on restart) and an arena summary.
   const board = arena().leaderboard();
-  const guard = { ...guardMetrics.snapshot(), arena: { entries: board.entries, traps_caught: board.traps_caught, traps_won: board.traps_won }, state_persistent: sharedState().isPersistent() };
+  const guard = { ...guardMetrics.snapshot(), graph_budget: { max_checks_per_hour: graphBudget.max(), used_last_hour: graphBudget.used(), note: "Checks that reached the SERV graphs in the last hour. Past the cap a check blocks in code with rule graph_budget. In memory, resets on restart." }, arena: { entries: board.entries, traps_caught: board.traps_caught, traps_won: board.traps_won }, state_persistent: sharedState().isPersistent() };
   // Kite network panel: chain id, RPC reachability and latest block
   // (src/kite-network.js, cached 15 s). Never fails /stats.
   let kite;

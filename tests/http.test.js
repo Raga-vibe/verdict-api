@@ -6,6 +6,8 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 
 process.env.PAYMENTS_MODE = "off";
+// Keep test runs out of the real data/guard-state.json.
+process.env.GUARD_STATE_FILE = "memory";
 process.env.SERV_API_KEY = "";
 process.env.GRAPH_MODE = "off";
 const { app } = await import("../src/server.js");
@@ -107,4 +109,11 @@ test("/stats validates paging and never exposes raw input or timing", async () =
     assert.ok(!("input" in x) && !("ms" in x));
     assert.ok(String(x.subject).length <= 140);
   }
+});
+
+test("/stats reports the Guard's hourly SERV graph budget", async () => {
+  const s = await (await fetch(base + "/stats")).json();
+  assert.equal(typeof s.guard.graph_budget.max_checks_per_hour, "number");
+  assert.ok(s.guard.graph_budget.max_checks_per_hour > 0);
+  assert.equal(typeof s.guard.graph_budget.used_last_hour, "number");
 });

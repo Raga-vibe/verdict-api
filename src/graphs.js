@@ -51,9 +51,12 @@ export function graphIdFor(kind) {
 // The real graph call. Returns the raw output text and the run id.
 // Exported so Verdict Guard (src/guard.js) reuses the same client: one
 // attempt, no retries.
-export async function callGraph(graphId, input) {
+// `opts.signal` lets the Guard abort the HTTP call when its own timeout
+// fires, so a timed-out run stops instead of holding a socket for the
+// client's full 120 s.
+export async function callGraph(graphId, input, opts = {}) {
   const { data: response, response: raw } = await getClient()
-    .responses.create({ model: graphId, instructions: JSON.stringify(input) })
+    .responses.create({ model: graphId, instructions: JSON.stringify(input) }, opts.signal ? { signal: opts.signal } : undefined)
     .withResponse();
   return { text: responseText(response), runId: raw.headers.get("x-openserv-request-id") || response.id || null };
 }

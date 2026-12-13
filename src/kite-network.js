@@ -20,12 +20,34 @@ export function kitescanToken(addr) {
 }
 
 const CACHE_MS = 15000;
+// Past CACHE_MS and up to STALE_MS, the last answer is returned at once
+// and a refresh runs in the background (stale-while-revalidate), so a
+// /stats call never waits on the RPC once the panel has one reading.
+// Measured live 2026-12-13: a cache-miss /stats took 310 to 370 ms (RPC
+// about 275 ms) against about 90 ms with a warm cache. Older than STALE_MS,
+// the caller waits for a fresh reading. Each reading keeps its checked_at.
+const STALE_MS = 5 * 60 * 1000;
 let cached = null;
+let inFlight = null;
+let generation = 0;
 
-export function resetKiteNetworkCache() { cached = null; }
+// A reset also orphans any refresh still running, so it cannot write an
+// old reading back into the cache.
+export function resetKiteNetworkCache() { cached = null; inFlight = null; generation += 1; }
 
-export async function kiteNetworkStatus({ fetchImpl = globalThis.fetch, now = () => Date.now(), timeoutMs = 4000 } = {}) {
+export async function kiteNetworkStatus(opts = {}) {
+  const now = opts.now || (() => Date.now());
   if (cached && now() - cached.at < CACHE_MS) return cached.value;
+  if (cached && now() - cached.at < STALE_MS) {
+    if (!inFlight) inFlight = readKiteStatus(opts).finally(() => { inFlight = null; });
+    return cached.value;
+  }
+  if (!inFlight) inFlight = readKiteStatus(opts).finally(() => { inFlight = null; });
+  return inFlight;
+}
+
+async function readKiteStatus({ fetchImpl = globalThis.fetch, now = () => Date.now(), timeoutMs = 4000 } = {}) {
+  const gen = generation;
   const base = {
     network: "Kite testnet",
     caip2: "eip155:2368",
@@ -58,6 +80,6 @@ export async function kiteNetworkStatus({ fetchImpl = globalThis.fetch, now = ()
   } catch (e) {
     value = { ...base, rpc_reachable: false, error: String(e?.message || e).slice(0, 200), checked_at: new Date(now()).toISOString() };
   }
-  cached = { at: now(), value };
+  if (gen === generation) cached = { at: now(), value };
   return value;
 }

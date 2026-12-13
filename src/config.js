@@ -76,6 +76,12 @@ export const config = {
     // pieUSD on Kite testnet uses 18 decimals (see payments.decimals).
     decimals: 18,
     timeoutMs: Number(process.env.GUARD_GRAPH_TIMEOUT_MS) > 0 ? Number(process.env.GUARD_GRAPH_TIMEOUT_MS) : 60000,
+    // Spend cap for the free POST /guard/check: at most this many checks
+    // an hour may reach the SERV graphs (each is up to 3 graph runs, about
+    // $0.03). The per-IP rate limit alone does not bound SERV spend, since
+    // /demo/seller/terms hands out a fresh, passing body on every call.
+    // Past the cap a check blocks in code with rule graph_budget.
+    maxGraphChecksPerHour: Number.isInteger(Number(process.env.GUARD_MAX_GRAPH_CHECKS_PER_HOUR)) && Number(process.env.GUARD_MAX_GRAPH_CHECKS_PER_HOUR) > 0 ? Number(process.env.GUARD_MAX_GRAPH_CHECKS_PER_HOUR) : 60,
     // Multi-graph Guard (src/serv-stages.js): extra SERV graphs that run
     // next to the Payment Check graph once every code rule has passed.
     // GUARD_EXTRA_GRAPHS=link,token (the default); an empty value turns

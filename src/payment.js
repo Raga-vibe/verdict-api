@@ -1,5 +1,6 @@
 // x402 v2 seller flow: exact EVM payment on Kite, verified and settled by Pieverse.
 import { AsyncLocalStorage } from "node:async_hooks";
+import net from "node:net";
 import { HTTPFacilitatorClient } from "@x402/core/server";
 import { paymentMiddleware, x402ResourceServer } from "@x402/express";
 import { ExactEvmScheme } from "@x402/evm/exact/server";
@@ -30,17 +31,31 @@ if (config.payments.mode === "off" && (process.env.NODE_ENV === "production" || 
 // demo 3, all from one IP.
 //
 // X-Forwarded-For is trusted only behind a proxy that appends to it:
-// on Render (RENDER is set automatically) or with TRUST_PROXY=1. There
-// the last entry is the client the proxy saw; the first is
-// client-controlled. Without a proxy the whole header is client-written,
-// and keying on it let a caller send a new fake IP per request and skip
-// the limit entirely, so the socket address is used instead.
+// on Render (RENDER is set automatically) or with TRUST_PROXY=1. Without
+// a proxy the whole header is client-written, and keying on it let a
+// caller send a new fake IP per request and skip the limit entirely, so
+// the socket address is used instead.
+//
+// On Render the request passes Cloudflare and then Render's load
+// balancer. X-Forwarded-For there reads "client, cloudflare-edge", so its
+// last entry is a Cloudflare edge address that changes from request to
+// request: keying on it gave every call a fresh bucket and the limit
+// never fired (measured live 2026-12-13: 40+ calls a minute, no 429).
+// Cloudflare sets CF-Connecting-IP to the address it saw and overwrites
+// any value the client sent, so on Render that header is the key, then
+// True-Client-IP; the X-Forwarded-For rule stays as the fallback.
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX = 30;
 const RATE_LIMIT_MAX_KEYS = 10_000;
-const TRUST_PROXY = process.env.TRUST_PROXY === "1" || Boolean(process.env.RENDER);
+const ON_RENDER = Boolean(process.env.RENDER);
+const TRUST_PROXY = process.env.TRUST_PROXY === "1" || ON_RENDER;
 const rateLimitBuckets = new Map();
-export function clientIp(req, trustProxy = TRUST_PROXY) {
+const singleIp = (v) => (typeof v === "string" && net.isIP(v.trim()) ? v.trim() : null);
+export function clientIp(req, trustProxy = TRUST_PROXY, onRender = ON_RENDER) {
+  if (onRender) {
+    const edge = singleIp(req.headers["cf-connecting-ip"]) || singleIp(req.headers["true-client-ip"]);
+    if (edge) return edge;
+  }
   const forwarded = req.headers["x-forwarded-for"];
   if (trustProxy && typeof forwarded === "string" && forwarded.trim()) {
     const parts = forwarded.split(",").map((p) => p.trim()).filter(Boolean);
@@ -279,6 +294,18 @@ function paidRoute({ route, cents, payTo, description, terms: termsFor, required
       res.setHeader("x-payment-required", encoded);
       return res.status(402).json(requiredBody(terms));
     }
+    // A header that is not base64 JSON can never verify. Say so plainly,
+    // instead of the generic "check your pieUSD balance" a facilitator
+    // reject gets, and attach the terms again so the caller can retry.
+    let decoded = null;
+    try { decoded = JSON.parse(Buffer.from(String(signature), "base64").toString("utf8")); } catch {}
+    if (!decoded || typeof decoded !== "object" || Array.isArray(decoded)) {
+      const terms = termsFor();
+      const encoded = Buffer.from(JSON.stringify(terms)).toString("base64");
+      res.setHeader("payment-required", encoded);
+      res.setHeader("x-payment-required", encoded);
+      return res.status(402).json({ ...terms, error: "The PAYMENT-SIGNATURE header is not a base64-encoded JSON x402 payment, so it cannot be verified. Nothing was charged. Sign the terms in this response and resend.", code: "PAYMENT_FAILED", reason: "invalid_payment_header" });
+    }
     const continueAfterPayment = (error) => {
       if (error) return next(error);
       let settlement = null;
@@ -294,13 +321,17 @@ function paidRoute({ route, cents, payTo, description, terms: termsFor, required
       };
       next();
     };
-    // The library answers a failed verification with an empty {} body.
+    // The library answers a failed verification with a bare body.
     // Swap that one case for the payment table's error body, using this
     // request's own facilitator outcome from the payment context.
     // Successful payments and any non-empty body pass through untouched.
     const originalJson = res.json.bind(res);
     res.json = (body) => {
-      if (res.statusCode === 402 && body && typeof body === "object" && Object.keys(body).length === 0) {
+      // @x402/express 2.26 sent {} here; 2.34 sends {"error": "<reason>"}.
+      // Either way it is the library's bare body (no "code"), so swap it.
+      const bare = body && typeof body === "object" && !Array.isArray(body) && body.code === undefined
+        && Object.keys(body).every((k) => k === "error") && (body.error === undefined || typeof body.error === "string");
+      if (res.statusCode === 402 && bare) {
         const verifyResult = paymentContext.getStore()?.verifyResult ?? null;
         return originalJson(paymentFailedBody({ verifyResult }));
       }

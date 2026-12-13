@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import crypto from "node:crypto";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 // RECEIPTS_FILE moves the log (tests point it at a temp file).
 const FILE = process.env.RECEIPTS_FILE ? path.resolve(process.env.RECEIPTS_FILE) : new URL("../data/receipts.jsonl", import.meta.url);
@@ -32,7 +33,17 @@ export function updateReceipt(id, patch) {
     if (entry.id === id) { found = true; lines[i] = JSON.stringify({ ...entry, ...patch }); break; }
   }
   if (!found) return false;
-  fs.writeFileSync(FILE, lines.join("\n") + "\n");
+  // Write to a temp file and rename over the log, so a crash mid-write
+  // leaves the old log intact instead of a truncated one (the same pattern
+  // as src/state.js).
+  const tmp = `${typeof FILE === "string" ? FILE : fileURLToPath(FILE)}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+  try {
+    fs.writeFileSync(tmp, lines.join("\n") + "\n");
+    fs.renameSync(tmp, FILE);
+  } catch (e) {
+    try { fs.rmSync(tmp, { force: true }); } catch {}
+    throw e;
+  }
   cache = null;
   return true;
 }
