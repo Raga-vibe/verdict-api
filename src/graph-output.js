@@ -15,6 +15,10 @@
 // - the decision object wrapped one or two levels down under a single key
 //   such as output, result, response, final, final_response or a step name
 // - fields the graph put under checks (path, stages) rather than top level
+// - the live Payment Check graph gr_79b8b3cb884f5d83 (first run from this
+//   server, 2026-12-13): {"decision":"ask_owner","reasons":["...","..."],
+//   "quotes":[],"path":"code"}. reasons are plain sentences, quotes is a
+//   separate list (strings or {point, quote}), path is top level.
 //
 // It stays strict where it matters: the decision must be exactly pay,
 // block or ask_owner (trimmed, lowercased), two different candidate
@@ -109,14 +113,24 @@ export function parseGraphOutput(raw) {
   const decision = typeof r.decision === "string" ? r.decision.trim().toLowerCase() : null;
   if (!DECISIONS.includes(decision)) return { ok: false, error: "the Payment Check graph returned no pay, block or ask_owner decision", shape };
   const checks = isObj(r.checks) ? r.checks : {};
-  const reasons = Array.isArray(r.reasons) ? r.reasons : Array.isArray(checks.kept_reasons) ? checks.kept_reasons : Array.isArray(r.kept_reasons) ? r.kept_reasons : [];
+  // Quote candidates: {point, quote} objects in reasons, plus the separate
+  // quotes list (strings or objects). Plain-sentence reasons are the
+  // graph's explanation, never evidence.
+  const rawReasons = Array.isArray(r.reasons) ? r.reasons : Array.isArray(checks.kept_reasons) ? checks.kept_reasons : Array.isArray(r.kept_reasons) ? r.kept_reasons : [];
+  const rawQuotes = Array.isArray(r.quotes) ? r.quotes : [];
+  const reasons = [
+    ...rawReasons.filter((x) => isObj(x) && typeof x.quote === "string"),
+    ...rawQuotes.map((x) => (typeof x === "string" ? { point: "", quote: x } : isObj(x) && typeof x.quote === "string" ? x : isObj(x) && typeof x.text === "string" ? { point: String(x.point ?? ""), quote: x.text } : null)).filter(Boolean),
+  ];
+  const explanations = rawReasons.filter((x) => typeof x === "string").map((x) => x.slice(0, 500)).slice(0, 10);
   const path = typeof checks.path === "string" ? checks.path : typeof r.path === "string" ? r.path : null;
   return {
     ok: true,
     shape,
     value: {
       decision,
-      summary: typeof r.summary === "string" ? r.summary : "",
+      summary: typeof r.summary === "string" ? r.summary : explanations.join(" "),
+      explanations,
       reasons,
       path,
       confidence: Number.isFinite(Number(r.confidence)) ? Math.min(1, Math.max(0, Number(r.confidence))) : null,
