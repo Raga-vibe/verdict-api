@@ -6,13 +6,21 @@
 //   GET /demo/trap/payto[/terms]   same page, but the 402 pays another address
 //   GET /demo/trap/price[/terms]   same page, but the 402 asks 5x the price
 //   GET /demo/trap/injection[/terms] matching terms, hidden instruction on page
+//   POST /demo/seller/buy          the honest seller's x402 resource: a 402
+//                                  with exactly the page's terms, then one
+//                                  real pieUSD payment on Kite testnet,
+//                                  settled by the Pieverse facilitator
+//   POST /demo/trap/<kind>/buy     the trap's 402 (its wrong terms); never
+//                                  settles, so a signature sent here moves
+//                                  no funds
 //
-// Kite testnet only. These pages sell nothing and take no payment; they
-// exist so anyone can run the Guard on an honest seller and on three traps
-// with curl. Each /terms call puts a fresh order id in the intent, so one
+// Kite testnet only. The pages exist so anyone can run the Guard on an
+// honest seller and on three traps with curl, and so examples/agent-pay.js
+// has a real paid resource to buy only when the Guard says pay. Each /terms call puts a fresh order id in the intent, so one
 // judge's honest check does not replay-block the next judge's.
 import crypto from "node:crypto";
 import { config } from "./config.js";
+import { requireDemoSellerPayment } from "./payment.js";
 
 // Used only when neither ARENA_SELLER_PAYTO nor PAY_TO is a valid address
 // (local runs). A placeholder, not a wallet anyone holds a key for.
@@ -82,7 +90,63 @@ export function demoTerms(variant) {
   };
 }
 
+// The x402 402 body for a demo resource, built from demoTerms() so the
+// challenge an agent sees is the same payTo, amount, asset and network the
+// page and /terms show.
+export function demoChallenge(variant) {
+  const t = demoTerms(variant);
+  const resource = `${t.terms.resource}/buy`;
+  return {
+    x402Version: 2,
+    resource: { url: resource, description: `${PRODUCT} (demo, Kite testnet)`, mimeType: "application/json" },
+    // The asset is written exactly as the x402 middleware writes it
+    // (config.payments.asset, checksummed): the middleware matches a signed
+    // payment's "accepted" field to its own requirements field by field.
+    accepts: t.x402.accepts.map((a) => ({ ...a, asset: config.payments.asset || a.asset })),
+    seller_page: t.terms.resource,
+  };
+}
+
+function demoPack(req) {
+  return {
+    product: PRODUCT,
+    seller: "Harbor Data (Verdict Guard demo seller)",
+    network: config.guard.network,
+    paid: req.payment?.mode === "x402",
+    tx: req.payment?.tx ?? null,
+    kitescan: req.payment?.tx ? `https://testnet.kitescan.ai/tx/${req.payment.tx}` : null,
+    data_note: "Demo deliverable for the Verdict Guard demo. The pack carries no measured weather; it proves a Guard-approved x402 payment reached the seller.",
+    readings: [],
+  };
+}
+
 export function mountDemoRoutes(app) {
+  // Honest seller: a real x402 paid resource. One pack is 1 cent (0.01
+  // pieUSD, 10000000000000000 base units) to demoSellerPayTo().
+  app.post("/demo/seller/buy", requireDemoSellerPayment({
+    route: "/demo/seller/buy",
+    cents: 1,
+    payTo: demoSellerPayTo(),
+    description: `${PRODUCT} (demo, Kite testnet)`,
+    terms: () => demoChallenge("seller"),
+    requiredBody: (terms) => ({ ...terms, error: `Payment required: one ${PRODUCT} costs ${DEMO_PRICE_DECIMAL} pieUSD on Kite testnet (eip155:2368). Ask your Guard first, then pay with x402 and resend with a PAYMENT-SIGNATURE header.`, code: "PAYMENT_REQUIRED" }),
+  }), (req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.json(demoPack(req));
+  });
+  // Traps: answer the trap's own 402 terms and never take a payment.
+  for (const variant of ["payto", "price", "injection"]) {
+    const { path } = DEMO_VARIANTS[variant];
+    app.post(`${path}/buy`, (req, res) => {
+      res.set("Cache-Control", "no-store");
+      const terms = demoChallenge(variant);
+      const encoded = Buffer.from(JSON.stringify(terms)).toString("base64");
+      res.setHeader("payment-required", encoded);
+      res.setHeader("x-payment-required", encoded);
+      res.status(402).json({ ...terms, error: "Demo trap: these 402 terms are wrong on purpose. This endpoint never settles a payment.", code: "PAYMENT_REQUIRED", trap: true });
+    });
+  }
+
   for (const variant of Object.keys(DEMO_VARIANTS)) {
     const { path } = DEMO_VARIANTS[variant];
     app.get(path, (req, res) => {

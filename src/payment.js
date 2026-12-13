@@ -93,7 +93,7 @@ function centsToUnits(cents) {
   return (BigInt(cents) * 10n ** BigInt(config.payments.decimals) / 100n).toString();
 }
 
-function paymentOption(kind, cents = PRICES[kind]) {
+function paymentOption(kind, cents = PRICES[kind], payTo = config.payments.payTo) {
   return {
     scheme: "exact",
     network: config.payments.network,
@@ -102,7 +102,7 @@ function paymentOption(kind, cents = PRICES[kind]) {
       amount: centsToUnits(cents),
       extra: { name: "pieUSD", version: "1" },
     },
-    payTo: config.payments.payTo,
+    payTo,
     maxTimeoutSeconds: 60,
   };
 }
@@ -234,7 +234,16 @@ export function requireArenaPayment(base = "") {
   });
 }
 
-function paidRoute({ route, cents, description, terms: termsFor, requiredBody }) {
+// Demo seller resource (POST /demo/seller/buy): one Lagos Weather Pack for
+// 0.01 pieUSD on Kite testnet, paid to the same payTo the /demo/seller page
+// shows. Same x402 middleware and Pieverse facilitator as the verdict
+// routes; only the price and payTo differ. The terms come from
+// src/demo-seller.js so the 402 and the page can never drift apart.
+export function requireDemoSellerPayment({ route, cents, payTo, description, terms, requiredBody }) {
+  return paidRoute({ route, cents, payTo, description, terms, requiredBody });
+}
+
+function paidRoute({ route, cents, payTo, description, terms: termsFor, requiredBody }) {
   if (config.payments.mode === "off") {
     return (req, res, next) => {
       if (rateLimitExceeded(req, res)) return;
@@ -245,7 +254,7 @@ function paidRoute({ route, cents, description, terms: termsFor, requiredBody })
 
   const middleware = paymentMiddleware({
     [`POST ${route}`]: {
-      accepts: [paymentOption(null, cents)],
+      accepts: [paymentOption(null, cents, payTo || config.payments.payTo)],
       description,
       mimeType: "application/json",
     },
