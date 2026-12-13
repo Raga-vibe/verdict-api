@@ -128,10 +128,10 @@ ${siteHeader("home")}
 <main>
 <section class="hero grid-bg"><div class="wrap hero-in">
 <div>
-<a class="badge-line" href="/guard"><span class="dot" aria-hidden="true"></span><b>Live on Kite testnet</b> OpenServ SERV graphs and x402</a>
+<a class="badge-line" href="/guard"><span class="dot" aria-hidden="true"></span><b>Live on Kite testnet</b> OpenServ SERV graphs, x402 bills</a>
 <h1>Your agent got a bill. Verdict says <span class="gt">pay, ask, or block</span>.</h1>
 <p class="contrast">Not another AI that checks links. A check your agent runs before it spends.</p>
-<p class="lede">Verdict Guard reads the seller&rsquo;s page itself, runs the money rules in code, and only when every rule passes asks three SERV graphs on OpenServ: Payment Check, Link Check and Token Check. Everything runs on Kite testnet with x402, so nothing here moves real money.</p>
+<p class="lede">Verdict Guard reads the seller&rsquo;s page itself, runs the money rules in code, and only when every rule passes asks three SERV graphs on OpenServ: Payment Check, Link Check and Token Check. Everything runs on Kite testnet, so nothing here moves real money.</p>
 <div class="btns">
 <a class="btn primary" href="/guard">Run the Guard live <span class="arr" aria-hidden="true">&rarr;</span></a>
 <a class="btn" href="/arena">Fool the Guard</a>

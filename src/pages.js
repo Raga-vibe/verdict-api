@@ -1005,7 +1005,10 @@ function renderRecent() {
 function refresh() {
   if (inFlight) return;
   inFlight = true;
-  fetch("/stats").then(function (r) { if (!r.ok) throw new Error("stats HTTP " + r.status); return r.json(); }).then(function (s) {
+  // A hung request must not hold inFlight forever and freeze the board.
+  var ctl = typeof AbortController === "function" ? new AbortController() : null;
+  var stop = ctl ? setTimeout(function () { ctl.abort(); }, 15000) : null;
+  fetch("/stats", ctl ? { signal: ctl.signal } : undefined).then(function (r) { clearTimeout(stop); if (!r.ok) throw new Error("stats HTTP " + r.status); return r.json(); }).then(function (s) {
     inFlight = false;
     lastGoodAt = new Date();
     var paid = s.paid_calls || 0;
@@ -1049,6 +1052,7 @@ function refresh() {
     recentData = s.recent || [];
     renderRecent();
   }).catch(function () {
+    clearTimeout(stop);
     inFlight = false;
     // Keep the last good board on screen; only the note line changes, so
     // a transient blip never wipes the data the visitor is reading.

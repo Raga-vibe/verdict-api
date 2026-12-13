@@ -21,7 +21,9 @@ if (config.payments.mode !== "off" && String(config.publicUrl || "").startsWith(
 if (config.payments.mode !== "off" && !config.payments.payTo) {
   console.warn("[payments] WARNING: payments are on but PAY_TO is not set. Every payment will fail verification.");
 }
-if (config.payments.mode === "off" && (process.env.NODE_ENV === "production" || process.env.RENDER_EXTERNAL_URL || process.env.PUBLIC_URL)) {
+// A localhost PUBLIC_URL is local dev, not a deployed server.
+const deployedPublicUrl = Boolean(process.env.PUBLIC_URL) && !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(process.env.PUBLIC_URL);
+if (config.payments.mode === "off" && (process.env.NODE_ENV === "production" || process.env.RENDER_EXTERNAL_URL || deployedPublicUrl)) {
   console.warn("[payments] WARNING: PAYMENTS_MODE=off on what looks like a deployed server. Verdicts are free and SERV is billed to the project. Set PAYMENTS_MODE=on.");
 }
 
@@ -88,7 +90,7 @@ export function rateLimitExceeded(req, res) {
   bucket.count += 1;
   if (bucket.count > RATE_LIMIT_MAX) {
     res.setHeader("Retry-After", String(Math.max(1, Math.ceil((bucket.resetAt - now) / 1000))));
-    res.status(429).json({ error: "Too many verdict requests from this address. Slow down and try again in a moment.", code: "RATE_LIMITED" });
+    res.status(429).json({ error: "Too many requests from this address (30 a minute). Slow down and try again after Retry-After seconds.", code: "RATE_LIMITED" });
     return true;
   }
   return false;

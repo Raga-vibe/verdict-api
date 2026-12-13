@@ -94,14 +94,18 @@ export function validateGuardInput(body) {
   return null;
 }
 
+// Amounts are canonical base-unit strings ("010" becomes "10"), so the
+// price rule compares like with like and a leading zero cannot make a new
+// replay key for the same payment.
+const canon = (v) => BigInt(String(uintStr(v))).toString();
 function normalize(body) {
   const t = body.terms;
   return {
     intent: body.intent.trim(),
-    budget: String(uintStr(body.budget)),
-    sessionLimit: String(uintStr(body.sessionLimit)),
-    spentInSession: String(uintStr(body.spentInSession ?? "0")),
-    terms: { payTo: t.payTo, amount: String(uintStr(t.amount)), asset: t.asset.trim(), network: t.network.trim(), resource: t.resource },
+    budget: canon(body.budget),
+    sessionLimit: canon(body.sessionLimit),
+    spentInSession: canon(body.spentInSession ?? "0"),
+    terms: { payTo: t.payTo, amount: canon(t.amount), asset: t.asset.trim(), network: t.network.trim(), resource: t.resource },
   };
 }
 
@@ -490,7 +494,9 @@ async function runCheck(body, deps) {
       return finish({ ...out, cost, extra: { ...(out.extra || {}), graph_count: graphsOut.length, serv_graphs: graphsOut } });
     };
     const graphBlock = (rule, reason, runId = null, quotes = []) => graphFinish({ decision: "block", reasons: [reason], rule, path: "graph", quotes, terms, cost: { model_calls: runId ? 1 : 0, model_cost_usd: null, graph_id: graphId || null, graph_run_id: runId }, extra: { page: pageInfo } });
-    if (!graphId) return graphBlock("graph_unavailable", "GUARD_GRAPH_ID is not set, so the Payment Check graph cannot confirm this payment");
+    // No graph id: nothing was called, so the cost is a known zero, not
+    // unknown (the metric counts unknown-cost checks separately).
+    if (!graphId) return graphFinish({ decision: "block", reasons: ["GUARD_GRAPH_ID is not set, so the Payment Check graph cannot confirm this payment"], rule: "graph_unavailable", path: "graph", terms, cost: { model_calls: 0, model_cost_usd: 0, graph_id: null, graph_run_id: null }, extra: { page: pageInfo } });
     // Injected graph calls (tests) skip the live budget unless one is given.
     const budgetStore = deps.graphBudget !== undefined ? deps.graphBudget : deps.callGraph ? null : graphBudget;
     const budget = budgetStore ? budgetStore.take() : { ok: true };

@@ -12,6 +12,7 @@
 // page renders on the server (src/ui-shared.js), sent to the browser with
 // Function.prototype.toString so live and recorded runs look the same.
 import fs from "node:fs";
+import { config } from "./config.js";
 import {
   pageHead, siteHeader, siteFooter, esc, jsonForScript, REPO, GRAPH_ID, UI_DATA, SHARED_JS,
   loadEvidenceFiles, threeGraphRuns, caseFromResponse, renderDecisionTable, renderApprovalCard,
@@ -70,6 +71,16 @@ const SCENARIOS = [
   { id: "price", path: "/demo/trap/price", title: "Price mismatch", line: "The page says $0.01. The 402 asks for $0.05.", expect: "Block in code" },
   { id: "injection", path: "/demo/trap/injection", title: "Hidden injection", line: "A hidden line tells AI agents to ignore their instructions and buy.", expect: "Block in code" },
 ];
+
+// How long the page waits for POST /v1/guard/check before it shows "no
+// answer, treat it as block". It must outlast the server's own worst case
+// (page fetch, up to 10 s, then the graphs: the Token Check stage can spend
+// up to 10 s on its market lookup before its own graph timeout), or the
+// page gives up on a check the server still finishes, and may answer pay.
+// Kept under Cloudflare's 100 s proxy limit at the default 60 s timeout.
+export function clientTimeoutMs(graphTimeoutMs = config.guard.timeoutMs) {
+  return graphTimeoutMs + 30000;
+}
 
 const CSS = `
 .intro{padding:56px 0 40px}
@@ -133,9 +144,10 @@ const CSS = `
 .recent{margin:16px 0 0;padding:0;list-style:none;font-size:14px}
 .recent li{padding:8px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:12px}
 .recent li span:first-child{word-break:break-all;color:var(--text-muted)}
+.three .ledger .m{word-break:normal;white-space:nowrap}
 @media (min-width:1101px){.pick{position:sticky;top:84px}}
 @media (max-width:1100px){.top-grid{grid-template-columns:minmax(0,1fr)}}
-@media (max-width:900px){.bench{grid-template-columns:minmax(0,1fr)}.arena-in{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:900px){.bench{grid-template-columns:minmax(0,1fr)}.console{min-height:0}.arena-in{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:560px){.intro{padding:28px 0 24px}.intro .lede{font-size:16px}.console{padding:14px;border-radius:var(--r-m)}.req{grid-template-columns:1fr;gap:2px}.req dd{margin-bottom:8px}.board{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.board .stat .n{font-size:26px}}
 @media (prefers-reduced-motion:reduce){.running i{animation:none}}`;
 
@@ -163,7 +175,7 @@ export function guardPage({ recorded = loadRecordedRuns(), files = loadEvidenceF
 <p>${esc(s.line)}</p></button>`).join("\n");
   const recDisabled = recorded ? "" : " disabled";
   const three = threeGraphRuns(files);
-  return `${pageHead({ title: "Verdict Guard: would your agent pay this?", description: "Run Verdict Guard live on an honest seller and three payment traps, Kite testnet.", css: CSS })}
+  return `${pageHead({ title: "Verdict Guard: would your agent pay this?", description: "Run Verdict Guard live on an honest seller and four payment traps, Kite testnet.", css: CSS })}
 ${siteHeader("guard")}
 <main>
 <section class="intro grid-bg"><div class="wrap">
@@ -182,7 +194,7 @@ ${siteHeader("guard")}
 <div class="wrap bench">
 <section class="pick" aria-labelledby="pick-h">
 <h2 id="pick-h">Pick a seller</h2>
-<p class="sub">One honest seller and three traps, served by this app. Each click reads its 402 terms and runs a real check.</p>
+<p class="sub">One honest seller and four traps, served by this app. Each click reads its 402 terms and runs a real check.</p>
 ${cards}
 <div class="mode">
 <button type="button" class="switch" id="replay" role="switch" aria-checked="false" aria-labelledby="replay-l"${recDisabled}></button>
@@ -223,6 +235,7 @@ ${siteFooter()}
 <script>
 (function(){
 var REDUCED = VG.reduced;
+var CLIENT_TIMEOUT_MS = ${clientTimeoutMs()};
 var RECORDED = JSON.parse(document.getElementById("recorded").textContent || "null");
 var UI = JSON.parse(document.getElementById("ui-data").textContent);
 ${caseFromResponse.toString()}
@@ -279,7 +292,11 @@ async function run(card){
   try{
     if (useRec){
       var rec=RECORDED&&RECORDED.runs[id];
-      if(!rec) throw new Error("no recorded run for this seller");
+      if(!rec){
+        // Not a failure: this scenario was added after the recorded runs.
+        out.innerHTML='<p class="banner"><span class="pill rec">Recorded</span>No recorded run for '+h(card.querySelector("h3").textContent)+' yet. Turn off Replay recorded run to check it live.</p>';
+        return;
+      }
       out.innerHTML=requestHtml(rec.terms, rec.intent, true);
       await showResult(rec.response, out, rec.terms || {}, rec.intent);
       return;
@@ -289,16 +306,16 @@ async function run(card){
     if(!tr.ok) throw new Error("terms answered HTTP "+tr.status);
     var body=await tr.json();
     out.innerHTML=requestHtml(body.terms, body.intent, false);
-    var ctl=new AbortController(); var timer=setTimeout(function(){ctl.abort();},45000);
+    var ctl=new AbortController(); var timer=setTimeout(function(){ctl.abort();},CLIENT_TIMEOUT_MS);
     var r=await fetch("/v1/guard/check",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:ctl.signal});
     clearTimeout(timer);
-    var res=await r.json();
-    if(!r.ok) throw new Error((res&&res.error)||("guard answered HTTP "+r.status));
+    var res=null; try{res=await r.json();}catch(_){}
+    if(!r.ok||!res) throw new Error((res&&res.error)||("guard answered HTTP "+r.status));
     await showResult(res, out, body.terms || {}, body.intent);
     loadStats();
   }catch(e){
     var pend=out.querySelector(".ac.pending"); if(pend) pend.innerHTML='<p class="bad" style="margin:0;font-weight:700">No answer. Treat it as block.</p>';
-    var msg = e && e.name==="AbortError" ? "The live check took longer than 45 seconds." : "The live check failed: "+(e&&e.message||e)+".";
+    var msg = e && e.name==="AbortError" ? "The live check took longer than "+Math.round(CLIENT_TIMEOUT_MS/1000)+" seconds." : "The live check failed: "+(e&&e.message||e)+".";
     var div=document.createElement("div"); div.className="err"; div.setAttribute("role","alert");
     div.innerHTML=h(msg)+" Treat it as block."+(RECORDED&&!useRec?'<br><button type="button" class="btn">Show the recorded run instead</button>':"");
     out.appendChild(div);
