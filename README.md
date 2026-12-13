@@ -6,6 +6,8 @@
 
 Built for OpenServ SERV Hackathon Edition 02 (Kite track) and its Graph Sharding round. **Live:** https://verdict-api-t50q.onrender.com, judge page **https://verdict-api-t50q.onrender.com/guard**. Kite testnet only; nothing here moves real money.
 
+**Demo video (3 min, captioned):** [docs/demo/verdict-guard-demo.mp4](docs/demo/verdict-guard-demo.mp4) · **Pitch deck (10 slides):** [docs/demo/verdict-guard-deck.pdf](docs/demo/verdict-guard-deck.pdf) · [what is live vs recorded in them](docs/demo/README.md)
+
 ## Proof, one row per sponsor primitive
 
 | Sponsor primitive | What it does here | Where it runs | Proof |
