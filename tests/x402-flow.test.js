@@ -24,7 +24,8 @@ const facilitator = http.createServer((req, res) => {
     const path = req.url.replace(/\/+$/, "");
     calls.push({ method: req.method, path, body: body ? JSON.parse(body) : null });
     const send = (status, obj) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(obj)); };
-    if (path.endsWith("/supported")) return send(200, { kinds: [{ x402Version: 2, scheme: "exact", network: "eip155:2368" }], extensions: [], signers: {} });
+    // Same shape as https://facilitator.pieverse.io/v2/supported (read 2026-12-13), cut to Kite testnet.
+    if (path.endsWith("/supported")) return send(200, { kinds: [{ x402Version: 2, scheme: "exact", network: "eip155:2368" }], extensions: [], signers: { "eip155:*": ["0x12343e649e6b2b2b77649DFAb88f103c02F3C78b"] } });
     const payer = JSON.parse(body || "{}")?.paymentPayload?.payload?.authorization?.from;
     if (path.endsWith("/verify")) return send(200, mode.verify === "ok" ? { isValid: true, payer } : { isValid: false, invalidReason: "insufficient_funds", payer });
     if (path.endsWith("/settle")) return send(200, mode.settle === "ok" ? { success: true, transaction: TX, network: "eip155:2368", payer } : { success: false, errorReason: "transaction_failed", transaction: "", network: "eip155:2368", payer });
