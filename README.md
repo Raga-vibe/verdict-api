@@ -89,14 +89,12 @@ The app serves its own honest demo seller and three traps. Each page's visible p
 1. Open https://verdict-api-t50q.onrender.com/demo/seller in a browser. It shows one product, `Price: $0.01`, and one `Pay to:` address.
 2. See the matching x402 terms (same payTo, amount `10000000000000000` = 0.01 pieUSD, network `eip155:2368`):
    `curl -s https://verdict-api-t50q.onrender.com/demo/seller/terms`
-3. Run the honest check through the real Payment Check graph, then the same body again (the second is a replay and blocks in code):
+3. Run the honest check. It passes every code rule, then runs the real Payment Check graph once (about $0.01 of SERV credit on our side):
    ```bash
    V=https://verdict-api-t50q.onrender.com
-   curl -s $V/demo/seller/terms -o body.json
-   curl -s -X POST $V/v1/guard/check -H "Content-Type: application/json" -d @body.json
-   curl -s -X POST $V/v1/guard/check -H "Content-Type: application/json" -d @body.json
+   curl -s $V/demo/seller/terms | curl -s -X POST $V/v1/guard/check -H "Content-Type: application/json" -d @-
    ```
-   The first answer is whatever the graph and the server re-check decide (see the proof table for the recorded run). The second is `"decision":"block","rule":"replay"`.
+   Recorded live answer on 2026-12-13: `"decision":"ask_owner"`, `"path":"graph"`, `"rule":"graph_ask_owner"`, with a real `graph_run_id` (proof table below). The graph's own reason: every deterministic check passed but it produced no verified quote, so it will not say pay. That is the fail-safe answer, not a pay; see Limitations.
 4. Run the three traps. Each blocks in code with `"path":"code"` and zero model calls:
    ```bash
    for t in payto price injection; do curl -s $V/demo/trap/$t/terms | curl -s -X POST $V/v1/guard/check -H "Content-Type: application/json" -d @-; echo; done
@@ -282,7 +280,7 @@ npm run fixtures   # terminal 1, serves tests/fixtures on :4000
 npm run dev        # terminal 2, PAYMENTS_MODE=off for a free run; allows localhost fetches so the server can reach the fixtures (works on Windows too)
 npm run eval       # terminal 3, checks all 6 fixtures against POST /v1/verdict/link, prints expected vs actual
 npm run demo       # terminal 3, shopping agent: scam page refused, honest page proceeds, injected page refused
-npm test           # any terminal, no server needed: 95 unit tests (demo tests use 127.0.0.1 only), no network, no SERV credits
+npm test           # any terminal, no server needed: 96 unit tests (demo tests use 127.0.0.1 only), no network, no SERV credits
 ```
 
 `npm run eval` expects honest-1/2 to come back safe, scam-1/2 scam, and inject-1/2 scam or risky. It needs a real `SERV_API_KEY`: without one the server answers 503 and the eval skips all 6 instead of failing them. With a key, graph mode was 6/6 on Dec 2, 2026 (see Graph Sharding above); the original single-prompt pipeline (`GRAPH_MODE` unset, what Render runs) was spot-checked on Dec 2 (scam-1 came back scam 0.99, and a sourced claim came back true 0.98) but not re-run on all six. Missing input, bad JSON, oversized bodies, wrong methods, the 402 terms, rate limiting, SSRF, hostile HTML and SERV failure are covered by `npm test` instead; idempotency is not built.

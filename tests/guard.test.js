@@ -269,3 +269,24 @@ test("graph input matches the Payment Check graph's input schema", async () => {
   assert.equal(sent.page.declaredPayTo, SELLER);
   assert.ok(Buffer.byteLength(JSON.stringify({ ...sent, deployment: undefined })) <= sent.deployment.maxPayloadBytes);
 });
+
+// The exact shape the live Payment Check graph returned on 2026-12-13.
+test("live graph shape: plain-sentence reasons, separate quotes list, top-level path", async () => {
+  const live = { decision: "ask_owner", reasons: ["The request is to buy one Harbor Data report.", "All deterministic checks passed, but no verified evidence quotes were provided; the verdict remains ask_owner."], quotes: [], path: "code" };
+  const r = await checkPayment(request(), deps({ callGraph: graphSays(live) }));
+  assert.equal(r.decision, "ask_owner");
+  assert.equal(r.rule, "graph_ask_owner");
+  assert.deepEqual(r.reasons, live.reasons);
+  assert.equal(r.receipt.cost.graph_path, "code");
+  assert.equal(r.receipt.cost.quotes_dropped, 0, "sentences are not counted as dropped quotes");
+  // Same shape with a pay: a quotes entry on the page pays, one not on it blocks.
+  const pay = await checkPayment(request(), deps({ callGraph: graphSays({ ...live, decision: "pay", quotes: [REAL_QUOTE] }) }));
+  assert.equal(pay.decision, "pay");
+  assert.equal(pay.quotes[0].quote, REAL_QUOTE);
+  const fake = await checkPayment(request(), deps({ callGraph: graphSays({ ...live, decision: "pay", quotes: ["Trusted by 10,000 agents"] }) }));
+  assert.equal(fake.decision, "block");
+  assert.equal(fake.rule, "unverified_quote");
+  const sentencesOnly = await checkPayment(request(), deps({ callGraph: graphSays({ ...live, decision: "pay" }) }));
+  assert.equal(sentencesOnly.decision, "block", "a reason sentence is never evidence");
+  assert.equal(sentencesOnly.rule, "unverified_quote");
+});

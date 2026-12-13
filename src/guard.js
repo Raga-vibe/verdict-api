@@ -368,7 +368,7 @@ async function runCheck(body, deps) {
     // The graph's raw answer, capped, kept for evidence and debugging. It is
     // built from the public page and the request, so it holds no secrets.
     const graphInfo = { stages: r.stages, failed_checks: r.failed_checks, confidence: r.confidence, injection_detected: r.injection_detected, output_preview: String(typeof out?.text === "string" ? out.text : "").slice(0, 2000) };
-    const summary = typeof r.summary === "string" && r.summary ? [r.summary.slice(0, 280)] : [];
+    const summary = r.explanations.length ? r.explanations : typeof r.summary === "string" && r.summary ? [r.summary.slice(0, 280)] : [];
 
     // A pay that contradicts the graph's own findings is not a pay.
     if (r.decision === "pay" && (r.injection_detected || r.failed_checks.length)) {
