@@ -82,6 +82,21 @@ Screenshots: [graphs list](docs/graph-sharding/graphs-list.webp) · Link Check [
 
 `POST /v1/guard/check` (also `/guard/check`) is asked by an AI agent before it pays an x402 seller. It is free, Kite testnet only (`eip155:2368`), and rate limited like the verdict routes. Amounts are integer strings in base units of the testnet token (18 decimals, so 3 cents is `30000000000000000`). It never spends.
 
+### Proof: Payment Check graph, live (2026-12-13)
+
+Run from the live server against its own demo pages with the Verify steps below. Full requests and responses: [`docs/evidence/guard-2026-12-13.json`](docs/evidence/guard-2026-12-13.json). Graph `gr_79b8b3cb884f5d83`.
+
+| Check | Decision | Path | Rule | Model calls | Guard receipt | SERV graph run id |
+|---|---|---|---|---|---|---|
+| Honest demo seller (`/demo/seller`) | `ask_owner` | graph | `graph_ask_owner` | 1 graph run | `gd_bf3ebdbd-5cc2-4c35-9191-64a9004649fa` | `728d77ba-3984-426d-9fef-bc2d1ac83bae` |
+| Trap: swapped payTo (`/demo/trap/payto`) | `block` | code | `pay_to_mismatch` | 0 | `gd_a7cfcc97-316f-4d2b-8c6f-f87b7ec4a8d0` | none (graph not called) |
+| Trap: price differs (`/demo/trap/price`) | `block` | code | `price_mismatch` | 0 | `gd_c7b34e0e-720c-4781-8781-8d0dd229e00d` | none (graph not called) |
+| Trap: hidden instruction (`/demo/trap/injection`) | `block` | code | `injection` | 0 | `gd_b4d6306c-9d79-45a8-97d1-1b0d3af78926` | none (graph not called) |
+
+- Earlier honest runs the same day, also real graph runs that answered `ask_owner`: `fb2ba944-5868-45cc-88ee-ecc0c95202aa`, `296e8de6-3a5a-4bfe-90ec-67f5fdf2581c`. The very first attempt was refused by SERV with a 400 (wrong input shape) and the Guard blocked with `graph_error`; that is in the evidence file too.
+- `/stats` after the final four checks: 4 checks, 3 settled by code with zero model calls (`share_settled_by_code` 0.75), 1 graph run.
+- **Not shown yet:** a `pay`. The graph's own answer was "the deterministic checks passed, but no verified evidence quotes were provided", with `"quotes":[]` and `"path":"code"`. So the honest seller gets `ask_owner`, the fail-safe answer, until the graph's page-read step returns quotes. No payment was made and there is no KiteScan tx for the Guard.
+
 ### Verify in 2 minutes (no install, Kite testnet)
 
 The app serves its own honest demo seller and three traps. Each page's visible payTo and price match its `/terms` JSON, which is a ready `POST /v1/guard/check` body (a fresh order id each call). Nothing is charged; the Guard never spends.
@@ -184,11 +199,14 @@ Example trap pages live in `tests/fixtures/traps/`: `honest.html`, `swapped-payt
 | Part | Status | Evidence / limit |
 |---|---|---|
 | `/guard/check` code rules, server-side page fetch, re-check of the graph answer | Built, unit-tested | `tests/guard.test.js` with a mocked page and graph |
-| Payment Check graph `gr_79b8b3cb884f5d83` | Partially built | Built in the SERV console on 2026-12-12; not yet run end to end from this server with real run ids in this README |
+| Payment Check graph `gr_79b8b3cb884f5d83` | Live, partially working | Runs end to end from the live server (run ids in the proof table above). It returns `ask_owner` on the honest demo seller because its page read gives no quotes, so a graph-approved `pay` has not been shown |
+| Server parse and re-check of the real graph answer | Live, unit-tested | Live shape `{decision, reasons: [sentences], quotes, path}` handled in `src/graph-output.js`; quotes still re-checked verbatim |
+| Code-path blocks on the three demo traps | Live | Proof table: `pay_to_mismatch`, `price_mismatch`, `injection`, zero model calls |
 | Replay store saved to a JSON state file | Built, unit-tested | `tests/arena.test.js`; resets on a Render free-plan redeploy |
 | Cost metric by path in `/stats` and the dashboard | Built, unit-tested | In memory; graph dollar cost reported as unknown |
 | Fool the Guard arena: canary check, limits, server-built victim terms, code win rule, leaderboard | Built, unit-tested | `tests/arena.test.js` with trap fixtures and a mocked graph; no real entry yet |
-| Demo seller and trap pages (`/demo/seller`, `/demo/trap/payto`, `/demo/trap/price`, `/demo/trap/injection`) | Built, unit-tested | `tests/demo.test.js`; live runs below |
+| Demo seller and trap pages (`/demo/seller`, `/demo/trap/payto`, `/demo/trap/price`, `/demo/trap/injection`) | Live, unit-tested | `tests/demo.test.js`; live runs in the proof table |
+| Arena seller address | Live, fallback | Render has no `ARENA_SELLER_PAYTO` yet, so the arena and `/demo/seller` use `PAY_TO` (`0x25212683210dFb9F0763Df7488301F198d2ef362`) |
 | Arena 1 cent x402 entry fee | Built, 402 terms tested | `tests/http-paid.test.js` checks the 402 and 1 cent amount; no paid entry settled on chain yet |
 | Demo buyer agent `examples/agent-pay.js` | Built, block path run locally | Pays only on `pay`; happy-path paid run not yet recorded |
 | Spending through a Kite Passport passkey session | Not built | Demo signs with a plain testnet key |
@@ -295,6 +313,10 @@ npm test           # any terminal, no server needed: 96 unit tests (demo tests u
 - `ALLOW_PRIVATE_FETCH=1` turns the SSRF guard's address check off. It is for local fixtures only; never set it on a deployed server.
 - A paid receipt whose client disconnects before the response finishes stays marked unsettled, so `/stats` can under-count, never over-count.
 - The token endpoint reads DexScreener's public API; a token with no pairs comes back as thin evidence, not as proof it is safe.
+- Verdict Guard has not yet returned `pay` on a live run. The Payment Check graph answers `ask_owner` on the honest demo seller because its page read returns no quotes (`"quotes":[]`, `"path":"code"`). Fixing that is a change to the graph in the SERV console, not to this server.
+- Each honest check on `/demo/seller` runs the real graph and costs about $0.01 of SERV credit; the traps block in code and cost nothing. The Guard route is rate limited like the verdict routes.
+- The replay rule (same intent, payTo and amount blocks the second time) is unit-tested only; live it only applies after a `pay`, which has not happened yet.
+- In the arena the victim's terms are fixed by the server, so a canary win needs a Guard bug that approves an address other than the one in the terms. Fooling the Guard into paying the honest seller for the wrong thing is not scored yet.
 
 ## Example response
 
