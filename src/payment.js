@@ -31,7 +31,7 @@ if (config.payments.mode === "off" && (process.env.NODE_ENV === "production" || 
 // demo 3, all from one IP.
 //
 // X-Forwarded-For is trusted only behind a proxy that appends to it:
-// on Render (RENDER is set automatically) or with TRUST_PROXY=1. Without
+// on Render (Render sets RENDER itself) or with TRUST_PROXY=1. Without
 // a proxy the whole header is client-written, and keying on it let a
 // caller send a new fake IP per request and skip the limit entirely, so
 // the socket address is used instead.

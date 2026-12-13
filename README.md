@@ -65,7 +65,7 @@ curl -s $V/demo/trap/payto/terms | curl -s -X POST $V/v1/guard/check -H "Content
 
 ## Evidence
 
-- **Tests:** 202 of 202 pass ([tests-latest.json](docs/evidence/tests-latest.json)).
+- **Tests:** 215 of 215 pass ([tests-latest.json](docs/evidence/tests-latest.json)).
 - **On-chain pay:** one native KITE transfer after a Guard `pay`; the payTo trap sent nothing ([onchain-2026-12-13.json](docs/evidence/onchain-2026-12-13.json)).
 - **Replay catch:** a body that got `pay` (`gd_4beb9a3e-db2b-4234-86a5-9f1e4a96b603`) was sent again and blocked in code, rule `replay` (`gd_e6384230-b277-470a-b99e-c53b2a7c28b4`).
 - **Screenshots:** [guard](docs/evidence/ui-guard-desktop.png), [proof](docs/evidence/ui-proof-desktop.png), [arena](docs/evidence/ui-arena-desktop.png), more in [docs/evidence](docs/evidence).
@@ -85,7 +85,7 @@ curl -s localhost:3000/demo/trap/payto/terms | curl -s -X POST localhost:3000/v1
 ## Tests
 
 ```bash
-npm test             # 202 tests, no network, SERV and Kite RPC stubbed
+npm test             # 215 tests, no network, SERV and Kite RPC stubbed
 npm run test:record  # writes docs/evidence/tests-latest.json
 ```
 
