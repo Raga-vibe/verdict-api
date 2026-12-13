@@ -118,7 +118,13 @@ function withTimeout(fn, ms, label) {
 // Per-asset Token Check cache. Holds only usable graph answers.
 export function createTokenCache({ ttlMs = TOKEN_CACHE_MS, now = () => Date.now() } = {}) {
   const map = new Map();
+  // One Token Check run per asset at a time: checks that arrive while it is
+  // running wait for that run instead of each starting (and paying for) its
+  // own on a cold cache.
+  const pending = new Map();
   return {
+    pending: (asset) => pending.get(String(asset).toLowerCase()) || null,
+    setPending: (asset, p) => { const k = String(asset).toLowerCase(); pending.set(k, p); p.finally(() => { if (pending.get(k) === p) pending.delete(k); }).catch(() => {}); },
     get(asset) {
       const k = String(asset).toLowerCase();
       const hit = map.get(k);
@@ -160,22 +166,40 @@ export async function runStage(stage, ctx, deps = {}) {
       const cache = deps.tokenCache || tokenCache;
       const hit = cache.get(ctx.asset);
       if (hit) return { ...hit.entry, cached: true, live_run: false, cached_at: new Date(hit.at).toISOString() };
-      const { input, error } = await buildTokenInput(ctx.asset, deps.tokenPairs || tokenPairs);
-      if (error) return { ...base, result: "lookup_failed", reason: `the token market lookup failed (${String(error).slice(0, 200)}), so the Token Check graph was not run` };
-      const out = await withTimeout((signal) => call(id, input, { signal }), timeoutMs, "Token Check");
-      const r = parseVerdictOutput(out?.text ?? out?.output ?? "");
-      const entry = { ...base, run_id: out?.runId ?? null, live_run: true };
-      if (!r) return { ...entry, result: "unusable", reason: "the Token Check graph did not return a usable verdict" };
-      const detail = { result: r.verdict, confidence: r.confidence, pairs: input.pairs.length, red_flags: r.red_flags, summary: r.summary };
-      let done;
-      if (r.verdict === "safe") done = { ...entry, ...detail, ok: true, reason: "Token Check graph said safe" };
-      else if (r.verdict === "unclear" && input.pairs.length === 0) done = { ...entry, ...detail, ok: true, no_market_data: true, reason: "Token Check graph found no DEX market for this testnet asset (unclear, no data); the asset passed the Kite testnet allowlist in code" };
-      else done = { ...entry, ...detail, reason: `the Token Check graph said ${r.verdict}` };
-      cache.set(ctx.asset, { entry: done });
-      return done;
+      const running = typeof cache.pending === "function" ? cache.pending(ctx.asset) : null;
+      if (running) {
+        const shared = await running;
+        // The run being waited on is counted once, by the check that started it.
+        return shared.live_run ? { ...shared, cached: true, live_run: false, shared_run: true } : shared;
+      }
+      const job = runTokenStage(ctx, deps, { id, base, call, timeoutMs, cache });
+      if (typeof cache.setPending === "function") cache.setPending(ctx.asset, job);
+      return await job;
     }
     return { ...base, result: "unknown_stage", reason: `unknown stage ${stage}` };
   } catch (e) {
     return { ...base, result: "error", reason: `the ${name} graph failed (${String(e?.message || e).slice(0, 200)})` };
+  }
+}
+
+// The Token Check stage body: market lookup, one graph run, cache the answer.
+// Never throws, so a waiting check always gets an entry back.
+async function runTokenStage(ctx, deps, { id, base, call, timeoutMs, cache }) {
+  try {
+    const { input, error } = await buildTokenInput(ctx.asset, deps.tokenPairs || tokenPairs);
+    if (error) return { ...base, result: "lookup_failed", reason: `the token market lookup failed (${String(error).slice(0, 200)}), so the Token Check graph was not run` };
+    const out = await withTimeout((signal) => call(id, input, { signal }), timeoutMs, "Token Check");
+    const r = parseVerdictOutput(out?.text ?? out?.output ?? "");
+    const entry = { ...base, run_id: out?.runId ?? null, live_run: true };
+    if (!r) return { ...entry, result: "unusable", reason: "the Token Check graph did not return a usable verdict" };
+    const detail = { result: r.verdict, confidence: r.confidence, pairs: input.pairs.length, red_flags: r.red_flags, summary: r.summary };
+    let done;
+    if (r.verdict === "safe") done = { ...entry, ...detail, ok: true, reason: "Token Check graph said safe" };
+    else if (r.verdict === "unclear" && input.pairs.length === 0) done = { ...entry, ...detail, ok: true, no_market_data: true, reason: "Token Check graph found no DEX market for this testnet asset (unclear, no data); the asset passed the Kite testnet allowlist in code" };
+    else done = { ...entry, ...detail, reason: `the Token Check graph said ${r.verdict}` };
+    cache.set(ctx.asset, { entry: done });
+    return done;
+  } catch (e) {
+    return { ...base, result: "error", reason: `the ${base.name} graph failed (${String(e?.message || e).slice(0, 200)})` };
   }
 }
