@@ -47,7 +47,7 @@ flowchart LR
 ## Live demo
 
 - **Server:** https://verdict-api-t50q.onrender.com (Render free tier, deploys from `master`).
-- **Video (3 min, captioned):** [verdict-guard-demo.mp4](docs/demo/verdict-guard-demo.mp4). What is live and what is recorded in it: [docs/demo/README.md](docs/demo/README.md).
+- **Video (3 min, captioned, native KITE, recorded 2026-12-14):** [verdict-guard-demo.mp4](docs/demo/verdict-guard-demo.mp4), captions [captions.srt](docs/demo/captions.srt). **Deck (10 slides):** [verdict-guard-deck.pdf](docs/demo/verdict-guard-deck.pdf). What is live and what is recorded in them: [docs/demo/README.md](docs/demo/README.md).
 
 ## Verify in 2 minutes (no install)
 
