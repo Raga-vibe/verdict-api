@@ -16,7 +16,7 @@ if (process.env.SENTRY_DSN) {
   Sentry.init({
     dsn: process.env.SENTRY_DSN,
     environment: process.env.SENTRY_ENVIRONMENT || (process.env.RENDER ? "render" : "local"),
-    release: process.env.RENDER_GIT_COMMIT || undefined,
+    release: process.env.VERCEL_GIT_COMMIT_SHA || process.env.RENDER_GIT_COMMIT || undefined,
     tracesSampleRate: Number(process.env.SENTRY_TRACES_SAMPLE_RATE ?? 1),
     // Page text and model answers are built from public seller pages and
     // the request; no secrets. Keep inputs and outputs so the Conversations

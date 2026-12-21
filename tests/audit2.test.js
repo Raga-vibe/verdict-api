@@ -74,7 +74,7 @@ test("two checks on a cold Token Check cache share one graph run", async () => {
   let release;
   const gate = new Promise((r) => { release = r; });
   const callGraph = async () => { calls += 1; await gate; return { text: unclear, runId: "tok-run-1" }; };
-  const deps = { callGraph, graphIds: { token: "gr_tok" }, tokenCache: createTokenCache(), tokenPairs: async () => ({ pairs: [] }), timeoutMs: 5000 };
+  const deps = { callGraph, graphIds: { token: "gr_tok" }, tokenCache: createTokenCache(), tokenPairs: async () => ({ pairs: [] }), timeoutMs: 5000, forceNativeTokenGraph: true };
   const a = runStage("token", tokenCtx, deps);
   const b = runStage("token", tokenCtx, deps);
   await new Promise((r) => setTimeout(r, 20));
@@ -96,7 +96,7 @@ test("two checks on a cold Token Check cache share one graph run", async () => {
 test("a failed Token Check run is shared with the waiter but not cached", async () => {
   let calls = 0;
   const callGraph = async () => { calls += 1; await new Promise((r) => setTimeout(r, 10)); throw new Error("graph down"); };
-  const deps = { callGraph, graphIds: { token: "gr_tok" }, tokenCache: createTokenCache(), tokenPairs: async () => ({ pairs: [] }), timeoutMs: 5000 };
+  const deps = { callGraph, graphIds: { token: "gr_tok" }, tokenCache: createTokenCache(), tokenPairs: async () => ({ pairs: [] }), timeoutMs: 5000, forceNativeTokenGraph: true };
   const [a, b] = await Promise.all([runStage("token", tokenCtx, deps), runStage("token", tokenCtx, deps)]);
   assert.equal(calls, 1);
   assert.equal(a.result, "error");

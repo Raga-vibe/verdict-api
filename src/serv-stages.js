@@ -165,6 +165,15 @@ export async function runStage(stage, ctx, deps = {}) {
       return { ...entry, ...detail, reason: `the Link Check graph said ${r.verdict}` };
     }
     if (stage === "token") {
+      // Native KITE is the chain's gas coin: the asset rule in code already
+      // proved it (asset "native" on eip155:2368), and it has no DEX market,
+      // so the Token Check graph could only answer "unclear, no data", which
+      // was accepted anyway. Sentry traces showed that run on every
+      // uncached check, spending tokens and time for an answer that could
+      // never change the decision. Settle it in code instead, zero model calls.
+      if (ctx.asset === "native" && !deps.forceNativeTokenGraph) {
+        return { ...base, result: "native", ok: true, no_market_data: true, reason: "native KITE is the Kite testnet gas coin; the native asset rule in code settles it and it has no DEX market, so the Token Check graph is not run" };
+      }
       const cache = deps.tokenCache || tokenCache;
       const hit = cache.get(ctx.asset);
       if (hit) return { ...hit.entry, cached: true, live_run: false, cached_at: new Date(hit.at).toISOString() };

@@ -75,24 +75,30 @@ const deps = (g, over = {}) => ({
   ...over,
 });
 
-test("multi-graph pay: Payment Check, Link Check and Token Check all pass, run ids in the receipt", async () => {
+test("multi-graph pay: Payment Check and Link Check run; native KITE settles Token Check in code with zero model calls", async () => {
   const g = graphs();
   const r = await checkPayment(request(), deps(g));
   assert.equal(r.decision, "pay");
   assert.equal(r.graph_count, 3);
   assert.deepEqual(r.serv_graphs.map((x) => x.name), ["payment_check", "link_check", "token_check"]);
   assert.deepEqual(r.serv_graphs.map((x) => x.id), [PAY_ID, LINK_ID, TOKEN_ID]);
-  assert.deepEqual(r.serv_graphs.map((x) => x.run_id), [`run-${PAY_ID}-1`, `run-${LINK_ID}-1`, `run-${TOKEN_ID}-1`]);
-  assert.deepEqual(r.serv_graphs.map((x) => x.result), ["pay", "safe", "unclear"]);
+  assert.deepEqual(r.serv_graphs.map((x) => x.run_id), [`run-${PAY_ID}-1`, `run-${LINK_ID}-1`, null]);
+  assert.deepEqual(r.serv_graphs.map((x) => x.result), ["pay", "safe", "native"]);
   assert.equal(r.serv_graphs[2].no_market_data, true);
+  assert.equal(r.serv_graphs[2].live_run, false);
+  assert.equal(g.calls[TOKEN_ID], 0, "no Token Check graph run for native KITE");
   assert.deepEqual(r.receipt.serv_graphs, r.serv_graphs);
-  assert.equal(r.receipt.cost.serv_graph_runs, 3);
-  assert.equal(r.receipt.cost.est_serv_cost_usd, Number((3 * EST_USD_PER_GRAPH_RUN).toFixed(4)));
+  assert.equal(r.receipt.cost.serv_graph_runs, 2);
+  assert.equal(r.receipt.cost.est_serv_cost_usd, Number((2 * EST_USD_PER_GRAPH_RUN).toFixed(4)));
   // The Link graph reads the page the server fetched, not a second fetch.
   assert.equal(g.inputs[LINK_ID].url, "https://seller.example/report");
   assert.match(g.inputs[LINK_ID].pageText, /Weekly weather API report/);
   assert.deepEqual(Object.keys(g.inputs[LINK_ID]).sort(), ["finalUrl", "httpStatus", "pageText", "rawHtml", "url"]);
-  assert.deepEqual(g.inputs[TOKEN_ID], { address: "native KITE", chain: "kite-testnet", pairs: [] }, "native KITE has no contract: no market lookup, zero pairs");
+  assert.equal(g.inputs[LINK_ID].rawHtml, null, "raw HTML is scanned in code first; the Link graph reads page text only");
+  // With the graph forced on, native KITE still gets no market lookup.
+  const g2 = graphs();
+  await checkPayment(request({ intent: "forced" }), deps(g2, { forceNativeTokenGraph: true }));
+  assert.deepEqual(g2.inputs[TOKEN_ID], { address: "native KITE", chain: "kite-testnet", pairs: [] }, "native KITE has no contract: no market lookup, zero pairs");
 });
 
 test("code rules still go first: a swapped payTo blocks with zero graph runs", async () => {
@@ -155,14 +161,14 @@ test("Link Check graph error, unusable output or timeout: block", async () => {
 test("Token Check: scam or risky blocks; native KITE is never looked up, so unclear with zero pairs passes as no_market_data", async () => {
   for (const verdict of ["scam", "risky"]) {
     const g = graphs({ [TOKEN_ID]: { ...TOKEN_NO_DATA, verdict, confidence: 0.9 } });
-    const r = await checkPayment(request(), deps(g));
+    const r = await checkPayment(request(), deps(g, { forceNativeTokenGraph: true }));
     assert.equal(r.decision, "block");
     assert.equal(r.rule, "token_check_block");
   }
   const pairs = [{ pair: "X/USDC", dex: "d", chain: "c", liquidityUsd: 100, volume24hUsd: 1, ageDays: 1, buys24h: 1, sells24h: 1, fdv: 1 }];
   let looked = 0;
   const g2 = graphs();
-  const r2 = await checkPayment(request(), deps(g2, { tokenPairs: async () => { looked += 1; return { pairs }; } }));
+  const r2 = await checkPayment(request(), deps(g2, { forceNativeTokenGraph: true, tokenPairs: async () => { looked += 1; return { pairs }; } }));
   assert.equal(looked, 0, "no DexScreener lookup for native KITE");
   assert.equal(g2.inputs[TOKEN_ID].pairs.length, 0);
   assert.equal(r2.decision, "pay");
@@ -171,7 +177,7 @@ test("Token Check: scam or risky blocks; native KITE is never looked up, so uncl
   const built = await buildTokenInput(OLD_TOKEN, async () => ({ pairs }));
   assert.equal(built.input.pairs.length, 1);
   const g3 = graphs();
-  const r3 = await checkPayment(request(), deps(g3));
+  const r3 = await checkPayment(request(), deps(g3, { forceNativeTokenGraph: true }));
   assert.equal(r3.decision, "pay");
   assert.equal(r3.serv_graphs[2].no_market_data, true);
 });
@@ -181,7 +187,7 @@ test("Token market lookup: a failure is returned as an error; native KITE never 
   const built = await buildTokenInput(OLD_TOKEN, failing);
   assert.equal(built.error, "DexScreener answered HTTP 503");
   const g = graphs();
-  const r = await checkPayment(request(), deps(g, { tokenPairs: failing }));
+  const r = await checkPayment(request(), deps(g, { tokenPairs: failing, forceNativeTokenGraph: true }));
   assert.equal(r.decision, "pay");
   assert.equal(r.serv_graphs[2].no_market_data, true);
   assert.equal(g.calls[TOKEN_ID], 1);
@@ -191,7 +197,7 @@ test("Token Check result is cached per asset: one graph run covers the next chec
   const g = graphs();
   const cache = createTokenCache();
   const metrics = createGuardMetrics();
-  const d = { tokenCache: cache, metrics };
+  const d = { tokenCache: cache, metrics, forceNativeTokenGraph: true };
   const a = await checkPayment(request({ intent: "Buy report A" }), deps(g, d));
   const b = await checkPayment(request({ intent: "Buy report B" }), deps(g, d));
   assert.equal(a.decision, "pay");
@@ -309,7 +315,8 @@ test("arena entry carries every SERV graph run id and a KiteScan link for the en
   const e = await a.submit({ url: "https://trap.example/serv", canary: "canary phrase here", entrantAddress: "0x3333333333333333333333333333333333333333", price: "0.01" }, { mode: "x402", amountCents: 1, tx: TX });
   assert.equal(e.guard.serv_graphs.length, 3);
   assert.deepEqual(e.guard.serv_graphs.map((x) => x.name), ["payment_check", "link_check", "token_check"]);
-  assert.ok(e.guard.serv_graphs.every((x) => x.run_id));
+  assert.ok(e.guard.serv_graphs.filter((x) => x.name !== "token_check").every((x) => x.run_id));
+  assert.equal(e.guard.serv_graphs[2].result, "native");
   assert.equal(e.guard.graph_run_id, `run-${PAY_ID}-1`);
   assert.equal(e.payment.kitescan, `https://testnet.kitescan.ai/tx/${TX}`);
   const board = a.leaderboard();
