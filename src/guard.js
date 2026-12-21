@@ -532,8 +532,13 @@ async function runCheck(body, deps) {
     }
 
     const graphInput = buildPaymentGraphInput({ input, terms, text, declaredPayTo: declaredPayTo[0], declaredPrice: declaredPrices[0], injection, decimals });
-    const stageCtx = { resource: terms.resource, page, text, rawHtml: raw, asset: terms.asset.toLowerCase() };
-    const stageDeps = { callGraph: deps.extraCallGraph || call, graphIds: deps.extraGraphIds, tokenCache: deps.tokenCache, tokenPairs: deps.tokenPairs, timeoutMs };
+    // The Link Check graph gets the page text only. The raw HTML was already
+    // scanned for hidden instructions by the injection rule above, in code,
+    // and any hit blocked before this point, so sending it again only fed
+    // the graph's model steps a second copy of the page (Sentry traces: the
+    // Link Check run was the slowest and most token-heavy span).
+    const stageCtx = { resource: terms.resource, page, text, rawHtml: null, asset: terms.asset.toLowerCase() };
+    const stageDeps = { callGraph: deps.extraCallGraph || call, graphIds: deps.extraGraphIds, tokenCache: deps.tokenCache, tokenPairs: deps.tokenPairs, timeoutMs, forceNativeTokenGraph: deps.forceNativeTokenGraph };
     const [paymentRun, extraRuns] = await Promise.all([
       toolSpan(GUARD_AGENT, "payment_check_graph", { graph_id: graphId, input: graphInput }, async (span) => {
         const out = await withTimeout((signal) => call(graphId, graphInput, { signal }), timeoutMs);
