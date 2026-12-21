@@ -30,6 +30,8 @@ if (publicUrlRaw && isLoopbackUrl(publicUrlRaw) && renderUrl) {
 const publicUrl = (
   (publicUrlRaw && !isLoopbackUrl(publicUrlRaw) ? publicUrlRaw : null)
   || renderUrl
+  // Vercel sets the production hostname (no scheme) by itself.
+  || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : null)
   || publicUrlRaw
   || "http://localhost:3000"
 ).replace(/\/+$/, "");
