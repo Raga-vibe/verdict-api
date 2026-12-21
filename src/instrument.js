@@ -22,5 +22,9 @@ if (process.env.SENTRY_DSN) {
     // the request; no secrets. Keep inputs and outputs so the Conversations
     // view shows what the model read and said.
     dataCollection: { genAI: { inputs: true, outputs: true } },
+    // The SERV clients are wrapped by hand with instrumentOpenAiClient
+    // (src/serv.js, src/graphs.js), which works on Vercel without a loader
+    // hook; drop the automatic OpenAI integration so no call is counted twice.
+    integrations: (defaults) => defaults.filter((i) => i.name !== "OpenAI"),
   });
 }

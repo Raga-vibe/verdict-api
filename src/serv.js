@@ -1,5 +1,6 @@
 // SERV Reasoning client (docs.openserv.ai/serv-reasoning). OpenAI-compatible.
 import OpenAI from "openai";
+import { instrumentOpenAiClient } from "@sentry/node";
 import { config } from "./config.js";
 
 let client;
@@ -12,7 +13,9 @@ function getClient() {
   // maxRetries: the client default (2) could run, and bill, one pass up to
   // three times and hold a paid caller for 3 x 60 s per pass; one retry
   // still rides out a transient 429/5xx.
-  client ??= new OpenAI({ baseURL: "https://inference-api.openserv.ai/v1", apiKey: config.serv.apiKey, timeout: 60000, maxRetries: 1, fetch: globalThis.fetch });
+  // Wrapped for Sentry Agent Tracing: one model span per call with model
+  // name and token usage (a no-op when Sentry is not initialised).
+  client ??= instrumentOpenAiClient(new OpenAI({ baseURL: "https://inference-api.openserv.ai/v1", apiKey: config.serv.apiKey, timeout: 60000, maxRetries: 1, fetch: globalThis.fetch }));
   return client;
 }
 

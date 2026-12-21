@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@sentry/node": "^11.28.0",
+    "@vercel/functions": "^4.0.6",
     "@x402/core": "2.34.0",
     "@x402/evm": "2.34.0",
     "@x402/express": "2.34.0",

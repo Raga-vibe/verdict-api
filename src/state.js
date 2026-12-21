@@ -25,7 +25,8 @@ const DEFAULT_DATA_DIR = fileURLToPath(new URL("../data", import.meta.url));
 // The folder for saved data: DATA_DIR when set, else the repo's data/.
 export function dataDir(env = process.env) {
   const v = (env.DATA_DIR || "").trim();
-  return v ? path.resolve(v) : DEFAULT_DATA_DIR;
+  // Vercel functions can only write to /tmp (kept only while the instance lives).
+  return v ? path.resolve(v) : env.VERCEL ? "/tmp/verdict-data" : DEFAULT_DATA_DIR;
 }
 
 export function stateFilePath(env = process.env) {

@@ -1,0 +1,5 @@
+{
+  "version": 2,
+  "functions": { "api/index.js": { "maxDuration": 300, "includeFiles": "{src,assets,graphs,demo,kite,docs/evidence,docs/demo/assets}/**" } },
+  "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }]
+}

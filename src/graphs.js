@@ -22,6 +22,7 @@
 // graph is called like a model: POST /v1/responses with the graph's gr_ id
 // as the model name and the run input as JSON in `instructions`.
 import OpenAI from "openai";
+import { instrumentOpenAiClient } from "@sentry/node";
 import { config } from "./config.js";
 import { fetchText, tokenPairs } from "./evidence.js";
 import { scanInjection } from "./injection.js";
@@ -40,7 +41,7 @@ const GRAPH_TIMEOUT_MS = 120000;
 let client;
 function getClient() {
   // One attempt per paid call: a retry would run (and bill) the graph twice.
-  client ??= new OpenAI({ baseURL: "https://inference-api.openserv.ai/v1", apiKey: config.serv.apiKey, timeout: GRAPH_TIMEOUT_MS, maxRetries: 0, fetch: globalThis.fetch });
+  client ??= instrumentOpenAiClient(new OpenAI({ baseURL: "https://inference-api.openserv.ai/v1", apiKey: config.serv.apiKey, timeout: GRAPH_TIMEOUT_MS, maxRetries: 0, fetch: globalThis.fetch }));
   return client;
 }
 
