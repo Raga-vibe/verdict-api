@@ -12,6 +12,8 @@
 import "dotenv/config";
 import * as Sentry from "@sentry/node";
 
+const EST_USD_PER_SERV_GRAPH_RUN = 0.01;
+
 if (process.env.SENTRY_DSN) {
   Sentry.init({
     dsn: process.env.SENTRY_DSN,
@@ -26,5 +28,18 @@ if (process.env.SENTRY_DSN) {
     // (src/serv.js, src/graphs.js), which works on Vercel without a loader
     // hook; drop the automatic OpenAI integration so no call is counted twice.
     integrations: (defaults) => defaults.filter((i) => i.name !== "OpenAI"),
+    // SERV graph runs are called with the graph id (gr_...) as the model
+    // name, which no pricing table knows, so Sentry priced them at $0. SERV
+    // returns no per-run cost either. Tag each graph run with the same
+    // estimate the receipts use (about $0.01 a run), marked as an estimate.
+    beforeSendSpan(span) {
+      const a = span.attributes;
+      const model = a && (a["gen_ai.request.model"] || a["gen_ai.response.model"]);
+      if (a && typeof model === "string" && model.startsWith("gr_") && a["gen_ai.cost.total_tokens"] == null) {
+        a["gen_ai.cost.total_tokens"] = EST_USD_PER_SERV_GRAPH_RUN;
+        a["verdict.cost_source"] = "estimate_per_graph_run";
+      }
+      return span;
+    },
   });
 }
