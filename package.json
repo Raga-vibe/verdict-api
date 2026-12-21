@@ -6,7 +6,7 @@
   "type": "module",
   "main": "src/server.js",
   "scripts": {
-    "start": "node src/server.js",
+    "start": "node --import ./src/instrument.js src/server.js",
     "dev": "node --watch scripts/dev.js",
     "demo": "node demo/buyer.js",
     "demo:happy": "node scripts/demo-guard.js happy",
@@ -23,6 +23,7 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@sentry/node": "^11.28.0",
     "@x402/core": "2.34.0",
     "@x402/evm": "2.34.0",
     "@x402/express": "2.34.0",

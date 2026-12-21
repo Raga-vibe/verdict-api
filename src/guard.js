@@ -31,6 +31,7 @@
 // This module never spends. Kite Passport spending is not built: the agent
 // is expected to spend through its own Passport session only on "pay".
 // Nothing here retries a payment or a graph run.
+import { agentSpan, setAgentOutput, toolSpan, startToolStage, setToolResult, GUARD_AGENT } from "./tracing.js";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import { config } from "./config.js";
@@ -375,9 +376,21 @@ function withTimeout(fn, ms, label = "Payment Check") {
 // ---------------------------------------------------------------------------
 export async function checkPayment(body, deps = {}) {
   const metrics = deps.metrics || guardMetrics;
-  const result = await runCheck(body, deps);
-  try { metrics.record(result); } catch {}
-  return result;
+  const sessionId = body && typeof body.sessionId === "string" && body.sessionId.trim() ? body.sessionId.trim() : null;
+  const intent = body && typeof body.intent === "string" ? body.intent : "";
+  return agentSpan(GUARD_AGENT, { intent, terms: body?.terms ?? null }, async (span) => {
+    const result = await runCheck(body, deps);
+    try { metrics.record(result); } catch {}
+    setAgentOutput(span, { decision: result.decision, rule: result.rule, reasons: result.reasons }, {
+      "verdict.decision": result.decision,
+      "verdict.rule": result.rule || "none",
+      "verdict.path": result.path,
+      "verdict.receipt_id": result.receipt?.id,
+      "verdict.serv_graph_runs": result.receipt?.cost?.serv_graph_runs ?? 0,
+      "verdict.est_serv_cost_usd": result.receipt?.cost?.est_serv_cost_usd ?? 0,
+    });
+    return result;
+  }, { conversationId: sessionId });
 }
 
 async function runCheck(body, deps) {
@@ -396,7 +409,9 @@ async function runCheck(body, deps) {
   // A rule that never ran (its stage was not reached) is not listed.
   const checks = [];
   const mark = (rules, fails) => { const bad = new Set(fails.map((f) => f[0])); for (const r of rules) checks.push({ rule: r, ok: !bad.has(r) }); };
-  const finish = ({ decision, reasons, rule = null, path, quotes = [], cost, terms, extra = {} }) => ({
+  let stage = startToolStage(GUARD_AGENT, "check_terms_rules", { intent: body?.intent, terms: body?.terms, budget: body?.budget, sessionLimit: body?.sessionLimit });
+  const closeStage = (decision, rule) => { stage?.end({ decision, rule }, { ok: decision !== "block", attrs: { "verdict.checks": checks } }); stage = null; };
+  const finish = ({ decision, reasons, rule = null, path, quotes = [], cost, terms, extra = {} }) => (closeStage(decision, rule), {
     decision,
     reasons,
     rule,
@@ -430,13 +445,19 @@ async function runCheck(body, deps) {
   else if (store.isInFlight(key)) fails.push(["replay_in_flight", "an identical check is still running"]);
   mark(["network_allowlist", "asset_allowlist", "amount_zero", "amount_over_budget", "amount_over_session_limit", fails.some((f) => f[0] === "replay_in_flight") ? "replay_in_flight" : "replay"], fails);
   if (fails.length) return block(fails[0][0], fails.map((f) => f[1]), terms);
+  stage.end({ passed: checks.map((c) => c.rule) }, { ok: true, attrs: { "verdict.checks": checks } });
+  stage = null;
 
   store.begin(key);
   try {
     // 2. Fetch the page server-side.
     let page;
     try {
-      page = await fetchPage(terms.resource);
+      page = await toolSpan(GUARD_AGENT, "fetch_seller_page", { url: terms.resource }, async (span) => {
+        const p = await fetchPage(terms.resource);
+        setToolResult(span, { status: p?.status, text_chars: String(p?.text || "").length, html_chars: String(p?.rawHtml || "").length }, { "http.response.status_code": Number(p?.status) || undefined });
+        return p;
+      });
     } catch (e) {
       mark(["page_fetch"], [["page_fetch"]]);
       return block("page_fetch", [`the resource page could not be fetched (${e.message})`], terms);
@@ -449,6 +470,7 @@ async function runCheck(body, deps) {
     if (!text.trim()) { mark(["page_fetch", "page_empty"], [["page_empty"]]); return block("page_empty", ["the resource page has no readable text"], terms); }
     mark(["page_fetch", "page_empty"], []);
 
+    stage = startToolStage(GUARD_AGENT, "check_page_rules", { payTo: terms.payTo, amount: terms.amount, page_text_chars: text.length });
     const declaredPayTo = extractAddresses(`${raw}\n${text}`, assets);
     const declaredPrices = extractPrices(text, decimals);
     const injection = scanInjection(raw || text);
@@ -471,6 +493,8 @@ async function runCheck(body, deps) {
     const has = (r) => fails.some((f) => f[0] === r);
     mark(["pay_to_lookalike", has("pay_to_ambiguous") ? "pay_to_ambiguous" : "pay_to_mismatch", has("price_ambiguous") ? "price_ambiguous" : "price_mismatch", "injection"], fails);
     if (fails.length) return block(fails[0][0], fails.map((f) => f[1]), terms, { page: pageInfo });
+    stage.end({ passed: ["pay_to_lookalike", "pay_to_mismatch", "price_mismatch", "injection"], page: pageInfo }, { ok: true });
+    stage = null;
 
     // 4. SERV graphs: the Payment Check graph, plus the optional Link Check
     // and Token Check stages (src/serv-stages.js), run in parallel, once
@@ -511,8 +535,17 @@ async function runCheck(body, deps) {
     const stageCtx = { resource: terms.resource, page, text, rawHtml: raw, asset: terms.asset.toLowerCase() };
     const stageDeps = { callGraph: deps.extraCallGraph || call, graphIds: deps.extraGraphIds, tokenCache: deps.tokenCache, tokenPairs: deps.tokenPairs, timeoutMs };
     const [paymentRun, extraRuns] = await Promise.all([
-      withTimeout((signal) => call(graphId, graphInput, { signal }), timeoutMs).then((out) => ({ out }), (error) => ({ error })),
-      Promise.all(stageList.map((s) => runStage(s, stageCtx, stageDeps))),
+      toolSpan(GUARD_AGENT, "payment_check_graph", { graph_id: graphId, input: graphInput }, async (span) => {
+        const out = await withTimeout((signal) => call(graphId, graphInput, { signal }), timeoutMs);
+        setToolResult(span, String(out?.text ?? "").slice(0, 4000), { "verdict.graph_id": graphId, "verdict.graph_run_id": out?.runId ?? undefined });
+        return out;
+      }).then((out) => ({ out }), (error) => ({ error })),
+      Promise.all(stageList.map((s) => toolSpan(GUARD_AGENT, `${s}_check_graph`, { stage: s, resource: terms.resource, asset: terms.asset }, async (span) => {
+        const entry = await runStage(s, stageCtx, stageDeps);
+        setToolResult(span, { result: entry.result, ok: entry.ok, reason: entry.reason }, { "verdict.graph_id": entry.id ?? undefined, "verdict.graph_run_id": entry.run_id ?? undefined, "verdict.cached": entry.cached, "verdict.live_run": entry.live_run });
+        if (!entry.ok && (entry.result === "error" || entry.result === "unusable")) { span.setStatus({ code: 2, message: "internal_error" }); span.setAttribute("error.type", `graph_${entry.result}`); }
+        return entry;
+      }))),
     ]);
     const paymentEntry = { name: STAGE_NAMES.payment, id: graphId, run_id: paymentRun.out?.runId ?? null, result: null, ok: false, live_run: true, cached: false };
     servGraphs.push(paymentEntry, ...extraRuns);
